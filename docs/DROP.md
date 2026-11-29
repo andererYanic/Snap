@@ -126,7 +126,7 @@ Sichtbarkeit“).
 | Dauerwecken (Akku) durch Wiedereinspielen eines Tags | Tag gilt nur ±15 min, Drosselung, Dienst endet von selbst |
 | Fremde wecken | Nur mit Kontakt-Tag; „jemand sucht“ nur bei ausdrücklich gewähltem „Wie Sichtbarkeit“ und laufendem „Alle“ |
 | Weck-Schlüssel gestohlen (Root, Backup) | Datei 0600, kein Backup (`allowBackup=false`); Schlüssel erlaubt nur Wecken, nicht Senden ohne Prüfung |
-| Inhalte auf dem Sperrbildschirm | Mitteilung dort ohne Namen und Dateien |
+| Inhalte auf dem Sperrbildschirm | Mitteilung dort ohne Namen und Dateien; Dateinamen (die ersten drei, bereinigt) nur in der entsperrten Mitteilung bzw. im Popup, sobald entsperrt ist |
 
 ## Von überall (Kontakte)
 

@@ -32,4 +32,8 @@
     <string name="documents_summary">Your devices, Snap Drop</string>
     <string name="documents_devices">Your devices</string>
     <string name="documents_drop">Received with Snap Drop</string>
+    <plurals name="drop_more">
+        <item quantity="one">and %d more</item>
+        <item quantity="other">and %d more</item>
+    </plurals>
 </resources>

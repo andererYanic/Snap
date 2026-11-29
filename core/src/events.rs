@@ -158,6 +158,10 @@ pub enum Event {
         /// Vorschlag des Senders: nach so vielen Sekunden in den Papierkorb.
         #[serde(default)]
         expire: Option<u32>,
+        /// Die ersten (höchstens drei) Dateinamen – bereinigt wie beim Speichern (keine
+        /// Steuer- oder Richtungszeichen). Für Mitteilung und Popup; nur entsperrt anzeigen.
+        #[serde(default)]
+        names: Vec<String>,
     },
     /// Ein Angebot ist ohne Antwort weggefallen (`cancelled`, `timeout`).
     DropOfferClosed {

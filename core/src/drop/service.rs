@@ -1099,6 +1099,7 @@ impl DropService {
                 kinds: kinds_of(&offer),
                 preview: offer.preview_png.is_some(),
                 expire: offer.expire,
+                names: offer.files.iter().take(3).map(|f| f.name.clone()).collect(),
             });
         }
 
