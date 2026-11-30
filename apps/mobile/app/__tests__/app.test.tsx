@@ -2135,3 +2135,40 @@ test('Leseansicht: Schrift per Zoom neu gesetzt (scharf), begrenzt, Tabellen wac
   expect(clampZoom(0.1)).toBe(TEXT_ZOOM_MIN);
   expect(clampZoom(1.23)).toBe(1.25);
 });
+
+test('Snap Drop empfangen: „Öffnen“ zeigt die Datei in Snap, „Anzeigen“ öffnet den Ordner', async () => {
+  const { DeviceEventEmitter } = require('react-native');
+  const hadPdf = NativeModules.SnapCore.pdfInfo;
+  NativeModules.SnapCore.pdfInfo = jest.fn(async () => ({ pages: 1, ratios: [1.4] }));
+  NativeModules.SnapCore.pdfPage = NativeModules.SnapCore.pdfPage ?? jest.fn(async () => null);
+  try {
+    let r!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => { r = mount(<App />); });
+    await flush();
+    NativeModules.SnapCore.openFile.mockClear();
+    await act(async () => {
+      DeviceEventEmitter.emit('snap-event', JSON.stringify({ type: 'DropFinished', id: 21, incoming: true, ok: true, peer: 'Anna', files: ['/storage/emulated/0/Download/Snap Drop/brief.pdf'], error: null, can_save_contact: false }));
+    });
+    await flush();
+    expect(allText(r)).toContain('1 Datei von Anna gespeichert.');
+    await act(async () => { pressable(r, 'Öffnen').props.onPress(); });
+    await flush();
+    await flush();
+    expect(NativeModules.SnapCore.openFile).not.toHaveBeenCalled(); // keine andere App
+    expect(NativeModules.SnapCore.pdfInfo).toHaveBeenCalledWith('/storage/emulated/0/Download/Snap Drop/brief.pdf');
+
+    calls.length = 0;
+    await act(async () => { r.unmount(); r = mount(<App />); });
+    await flush();
+    await act(async () => {
+      DeviceEventEmitter.emit('snap-event', JSON.stringify({ type: 'DropFinished', id: 22, incoming: true, ok: true, peer: 'Anna', files: ['/storage/emulated/0/Download/Snap Drop/a.jpg', '/storage/emulated/0/Download/Snap Drop/b.jpg'], error: null, can_save_contact: false }));
+    });
+    await flush();
+    await act(async () => { pressable(r, 'Anzeigen').props.onPress(); });
+    await flush();
+    await flush();
+    expect(calls).toContainEqual(expect.objectContaining({ ListDir: expect.objectContaining({ path: '/storage/emulated/0/Download/Snap Drop' }) }));
+  } finally {
+    NativeModules.SnapCore.pdfInfo = hadPdf;
+  }
+});

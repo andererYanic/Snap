@@ -32,12 +32,16 @@ object DropNotify {
   private const val NOTE_OFFER = 4200
   private const val NOTE_DONE = 4600
   private const val NOTE_CLIP = 4099
+  private const val NOTE_SENT = 5000
   const val K_POPUP = "popup"
 
   @Volatile private var installed = false
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
   private val names = ConcurrentHashMap<Long, String>()
-  @Volatile private var lastProgress = 0L
+  /** Letzte Fortschrittsmitteilung je Übertragung (höchstens eine je Sekunde). */
+  private val lastProgress = ConcurrentHashMap<Long, Long>()
+  /** Laufende Sendungen (für den Sendedienst und seine Mitteilung). */
+  private val sending = java.util.Collections.synchronizedSet(mutableSetOf<Long>())
   /** Gerade gezeigtes Popup (zum Schließen, wenn das Angebot wegfällt). */
   @Volatile var popup: WeakReference<DropOfferActivity>? = null
 
@@ -118,18 +122,33 @@ object DropNotify {
         cancel(ctx, noteId(id))
         closePopup(id)
       }
-      "DropProgress" -> if (ev.optBoolean("incoming")) {
+      // Fortschritt für Empfänger und Sender immer als Mitteilung (auch bei geöffneter App)
+      "DropProgress" -> {
+        val incoming = ev.optBoolean("incoming")
+        if (!incoming && sending.add(id)) DropSendService.start(ctx)
         val now = System.currentTimeMillis()
-        if (now - lastProgress > 1000 && !MainActivity.visible) {
-          lastProgress = now
-          showProgress(ctx, id, ev.optLong("done_bytes"), ev.optLong("total_bytes"))
+        val done = ev.optLong("done_bytes")
+        val total = ev.optLong("total_bytes")
+        if (now - (lastProgress[id] ?: 0L) > 1000 || (total > 0 && done >= total)) {
+          lastProgress[id] = now
+          if (incoming) showProgress(ctx, id, done, total) else showSendProgress(ctx, done, total)
         }
       }
-      "DropFinished" -> if (ev.optBoolean("incoming")) {
-        cancel(ctx, noteId(id))
-        closePopup(id)
-        names.remove(id)
-        if (!MainActivity.visible) showFinished(ctx, id, ev)
+      "DropFinished" -> {
+        lastProgress.remove(id)
+        if (ev.optBoolean("incoming")) {
+          cancel(ctx, noteId(id))
+          closePopup(id)
+          names.remove(id)
+          showFinished(ctx, id, ev)
+        } else {
+          sending.remove(id)
+          showSent(ctx, id, ev)
+          if (sending.isEmpty()) {
+            DropSendService.stop(ctx)
+            cancel(ctx, DropSendService.NOTE_SEND)
+          }
+        }
       }
     }
   }
@@ -217,7 +236,7 @@ object DropNotify {
     val n = NotificationCompat.Builder(ctx, CH_SERVICE)
       .setSmallIcon(R.mipmap.ic_launcher)
       .setContentTitle(names[id] ?: ctx.getString(R.string.drop_share))
-      .setContentText(ctx.getString(R.string.drop_receiving))
+      .setContentText(progressText(ctx, R.string.drop_receiving, done, total))
       .setProgress(1000, if (total > 0) (done * 1000 / total).toInt() else 0, total <= 0)
       .setOngoing(true)
       .setOnlyAlertOnce(true)
@@ -226,13 +245,70 @@ object DropNotify {
     notify(ctx, noteId(id), n)
   }
 
+  /** „Empfange … 12 MB von 40 MB“ */
+  private fun progressText(ctx: Context, label: Int, done: Long, total: Long): String =
+    if (total > 0) "${ctx.getString(label)}  ${Formatter.formatShortFileSize(ctx, done)} / ${Formatter.formatShortFileSize(ctx, total)}"
+    else ctx.getString(label)
+
+  /** Fortschritt aller laufenden Sendungen in der Mitteilung des Sendedienstes. */
+  private fun showSendProgress(ctx: Context, done: Long, total: Long) {
+    val n = NotificationCompat.Builder(ctx, CH_SERVICE)
+      .setSmallIcon(R.mipmap.ic_launcher)
+      .setContentTitle(ctx.getString(R.string.drop_share))
+      .setContentText(progressText(ctx, R.string.drop_sending, done, total))
+      .setProgress(1000, if (total > 0) (done * 1000 / total).toInt() else 0, total <= 0 || done == 0L)
+      .setOngoing(true)
+      .setOnlyAlertOnce(true)
+      .setContentIntent(openApp(ctx))
+      .build()
+    notify(ctx, DropSendService.NOTE_SEND, n)
+  }
+
+  /** Sendung beendet: kurze Mitteilung (verschwindet nach einer Minute). */
+  private fun showSent(ctx: Context, id: Long, ev: JSONObject) {
+    val peer = ev.optString("peer").take(64)
+    val ok = ev.optBoolean("ok")
+    val text = if (ok) ctx.getString(R.string.drop_sent, peer)
+    else ctx.getString(R.string.drop_send_failed, peer, ev.optString("error").take(200))
+    val n = NotificationCompat.Builder(ctx, CH_SERVICE)
+      .setSmallIcon(R.mipmap.ic_launcher)
+      .setContentTitle(ctx.getString(R.string.drop_share))
+      .setContentText(text)
+      .setAutoCancel(true)
+      .setTimeoutAfter(60_000)
+      .setContentIntent(openApp(ctx))
+      .build()
+    notify(ctx, NOTE_SENT + (id % 400).toInt(), n)
+  }
+
+  /**
+   * Antippen nach dem Empfang: eine Datei in Snaps eigener Anzeige öffnen, mehrere als Ordner.
+   * Der Pfad läuft über dieselbe Prüfung wie „Öffnen mit Snap“ ([ExternalOpen], nur gemeinsamer
+   * Speicher, nie Snaps eigene Ordner).
+   */
+  private fun openReceived(ctx: Context, id: Long, files: List<String>): PendingIntent {
+    val target = if (files.size == 1) files[0] else commonDir(files)
+    val i = Intent(ctx, MainActivity::class.java)
+      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+      .putExtra(ExternalOpen.EXTRA_OPEN_PATH, target)
+    return PendingIntent.getActivity(ctx, 10_000 + (id % 400).toInt(), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+  }
+
+  /** Gemeinsamer Ordner mehrerer Dateien (z. B. „Download/Snap Drop“). */
+  private fun commonDir(files: List<String>): String {
+    val parts = files.map { it.substringBeforeLast('/').split('/') }
+    val common = parts.reduce { a, b -> a.zip(b).takeWhile { (x, y) -> x == y }.map { it.first } }
+    return common.joinToString("/").ifEmpty { "/" }
+  }
+
   private fun showFinished(ctx: Context, id: Long, ev: JSONObject) {
     val peer = ev.optString("peer")
+    val received = ev.optJSONArray("files")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.startsWith("/") } }.orEmpty()
     val b = NotificationCompat.Builder(ctx, CH_OFFERS)
       .setSmallIcon(R.mipmap.ic_launcher)
       .setContentTitle(ctx.getString(R.string.drop_share))
       .setAutoCancel(true)
-      .setContentIntent(openApp(ctx))
+      .setContentIntent(if (ev.optBoolean("ok") && received.isNotEmpty()) openReceived(ctx, id, received) else openApp(ctx))
     if (!ev.optBoolean("ok")) {
       b.setContentText(ctx.getString(R.string.drop_failed, ev.optString("error").take(200)))
     } else {
@@ -250,8 +326,14 @@ object DropNotify {
           b.addAction(0, ctx.getString(R.string.drop_open), PendingIntent.getActivity(ctx, 3, view, PendingIntent.FLAG_IMMUTABLE))
         }
       } else {
-        val n = ev.optJSONArray("files")?.length() ?: 0
+        val n = received.size
         b.setContentText(ctx.getString(R.string.drop_saved, ctx.resources.getQuantityString(R.plurals.drop_files, n, n), peer))
+        if (n > 0) {
+          b.addAction(0, ctx.getString(if (n == 1) R.string.drop_open else R.string.drop_show), openReceived(ctx, id, received))
+          // Bei einer Datei: Name in der aufgeklappten Mitteilung
+          if (n == 1) b.setStyle(NotificationCompat.BigTextStyle().bigText(
+            ctx.getString(R.string.drop_saved, ctx.resources.getQuantityString(R.plurals.drop_files, n, n), peer) + "\n" + received[0].substringAfterLast('/')))
+        }
       }
     }
     notify(ctx, NOTE_DONE + (id % 400).toInt(), b.build())

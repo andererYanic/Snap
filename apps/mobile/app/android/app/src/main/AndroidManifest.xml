@@ -179,6 +179,11 @@
         android:name=".DropBgService"
         android:exported="false"
         android:foregroundServiceType="connectedDevice" />
+      <!-- Hält Snap am Leben, solange Snap Drop sendet (Mitteilung mit Fortschritt) -->
+      <service
+        android:name=".DropSendService"
+        android:exported="false"
+        android:foregroundServiceType="connectedDevice" />
       <receiver android:name=".DropActionReceiver" android:exported="false" />
       <receiver android:name=".RingStopReceiver" android:exported="false" />
       <activity

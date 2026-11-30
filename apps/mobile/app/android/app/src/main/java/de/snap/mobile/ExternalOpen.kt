@@ -24,12 +24,25 @@ object ExternalOpen {
   data class Request(val uri: Uri, val dir: Boolean)
   data class Opened(val kind: String, val path: String?)
 
+  /** Eigene Mitteilungen (z. B. „Empfangen – öffnen“): Pfad einer Datei bzw. eines Ordners. */
+  const val EXTRA_OPEN_PATH = "de.snap.mobile.OPEN_PATH"
+
   @Volatile private var pending: Request? = null
   /** Wird gerufen, wenn etwas zu öffnen ist und die Oberfläche läuft. */
   @Volatile var listener: (() -> Unit)? = null
 
   /** Nimmt einen VIEW-Intent an (aus `MainActivity`). `true`, wenn es einer war. */
   fun accept(context: Context, intent: Intent?): Boolean {
+    // Aus Snaps eigener Mitteilung. Die Aktivität ist exportiert, also kann auch eine fremde App
+    // dieses Extra setzen – darum dieselbe Prüfung wie bei file:// (nur gemeinsamer Speicher).
+    intent?.getStringExtra(EXTRA_OPEN_PATH)?.take(4096)?.let { p ->
+      if (p.startsWith("/")) {
+        val f = File(p)
+        pending = Request(Uri.fromFile(f), f.isDirectory)
+        try { listener?.invoke() } catch (_: Throwable) {}
+      }
+      return true
+    }
     if (intent?.action != Intent.ACTION_VIEW) return false
     val uri = intent.data ?: return true
     if (uri.scheme != "content" && uri.scheme != "file") return true
