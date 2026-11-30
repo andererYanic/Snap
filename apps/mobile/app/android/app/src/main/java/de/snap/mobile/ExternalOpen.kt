@@ -19,7 +19,7 @@ import java.io.File
  */
 object ExternalOpen {
   private const val MAX_COPY = 2L * 1024 * 1024 * 1024
-  private val DIR_TYPES = setOf("vnd.android.document/directory", "resource/folder", "inode/directory")
+  private val DIR_TYPES = setOf("vnd.android.document/directory", "vnd.android.document/root", "resource/folder", "inode/directory")
 
   data class Request(val uri: Uri, val dir: Boolean)
   data class Opened(val kind: String, val path: String?)
@@ -41,6 +41,13 @@ object ExternalOpen {
         pending = Request(Uri.fromFile(f), f.isDirectory)
         try { listener?.invoke() } catch (_: Throwable) {}
       }
+      return true
+    }
+    // „Downloads anzeigen“ (Browser, Download-Mitteilungen): Download-Ordner öffnen
+    if (intent?.action == android.app.DownloadManager.ACTION_VIEW_DOWNLOADS) {
+      val dl = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+      pending = Request(Uri.fromFile(dl), true)
+      try { listener?.invoke() } catch (_: Throwable) {}
       return true
     }
     if (intent?.action != Intent.ACTION_VIEW) return false
