@@ -147,8 +147,14 @@
           <action android:name="android.intent.action.VIEW" />
           <category android:name="android.intent.category.DEFAULT" />
           <data android:mimeType="vnd.android.document/directory" />
+          <data android:mimeType="vnd.android.document/root" />
           <data android:mimeType="resource/folder" />
           <data android:mimeType="inode/directory" />
+        </intent-filter>
+        <!-- „Downloads anzeigen“ (z. B. „Details“ im Browser nach einem Download) -->
+        <intent-filter>
+          <action android:name="android.intent.action.VIEW_DOWNLOADS" />
+          <category android:name="android.intent.category.DEFAULT" />
         </intent-filter>
       </activity-alias>
       <!-- „Snap“ in der Seitenleiste der System-Dateiauswahl: eigene Geräte und Snap Drop, nur

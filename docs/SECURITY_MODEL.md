@@ -305,6 +305,8 @@ Stand: 2026-11-05 · Gilt für Daemon, CLI und Protokolle in diesem Repository.
   `content://` nur lesend und nur für diesen Aufruf; keine Dateien anderer Geräte. Gegen
   Überlagerung (Tapjacking) ignoriert die Auswahl Berührungen unter fremden Fenstern. Das Extra
   `OPEN_PATH` (Snap-Drop-Mitteilung „öffnen“) durchläuft dieselbe Prüfung wie `file://`.
+  „Downloads anzeigen“ (`VIEW_DOWNLOADS`) öffnet nur den Download-Ordner; Wurzel-Adressen
+  (`…/root/downloads`, `…/root/primary`) bildet der Kern nur auf den gemeinsamen Speicher ab.
 - **„Snap“ in der System-Dateiauswahl (entschieden 2026-11-28):** Ein `DocumentsProvider` zeigt
   in der Seitenleiste der System-Dateiauswahl die Dateien eigener Geräte (aus dem lokalen Katalog,
   gleiche Rechte wie in der App) und den Snap-Drop-Empfangsordner. Aufrufbar nur von der

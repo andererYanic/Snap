@@ -43,12 +43,22 @@ pub fn uri_to_path(uri: &str, storage_root: &Path) -> Option<PathBuf> {
         return None;
     }
     let parts: Vec<&str> = path.split('/').collect();
-    // …/document/ID, …/tree/ID oder …/tree/ID/document/ID2 (dann gilt ID2)
-    let id = match parts.as_slice() {
-        ["document", id] | ["tree", id] => *id,
-        ["tree", _, "document", id] => *id,
+    // …/document/ID, …/tree/ID oder …/tree/ID/document/ID2 (dann gilt ID2); …/root/ID ist die
+    // Wurzel eines Speichers („Downloads anzeigen“ der Browser, „primary“ des Systemspeichers)
+    let (id, root) = match parts.as_slice() {
+        ["document", id] | ["tree", id] => (*id, false),
+        ["tree", _, "document", id] => (*id, false),
+        ["root", id] => (*id, true),
         _ => return None,
     };
+    if root {
+        return match (authority, id) {
+            (DOWNLOADS, "downloads") => Some(storage_root.join("Download")),
+            (EXTERNAL_STORAGE, "primary") => Some(storage_root.to_path_buf()),
+            (EXTERNAL_STORAGE, v) if is_volume_id(v) => Some(Path::new("/storage").join(v)),
+            _ => None,
+        };
+    }
     let id = decode(id)?;
     match authority {
         EXTERNAL_STORAGE => {
@@ -264,6 +274,13 @@ mod tests {
         );
         let dl = "content://com.android.providers.downloads.documents/document";
         assert_eq!(p(&format!("{dl}/downloads")).as_deref(), Some("/storage/emulated/0/Download"));
+        // Wurzeln (z. B. „Downloads anzeigen“ eines Browsers)
+        assert_eq!(
+            p("content://com.android.providers.downloads.documents/root/downloads").as_deref(),
+            Some("/storage/emulated/0/Download")
+        );
+        assert_eq!(p(&format!("{ext}/root/primary")).as_deref(), Some("/storage/emulated/0"));
+        assert_eq!(p(&format!("{ext}/root/1A2B-3C4D")).as_deref(), Some("/storage/1A2B-3C4D"));
         assert_eq!(
             p(&format!("{dl}/raw%3A%2Fstorage%2Femulated%2F0%2FDownload%2Fx.zip")).as_deref(),
             Some("/storage/emulated/0/Download/x.zip")
@@ -295,6 +312,10 @@ mod tests {
             &format!("{ext}/document/../primary%3Ax"),
             &format!("{ext}/document/primary%3Ax/zuviel"),
             &format!("{ext}/document/primary%3Ax?y=1"),
+            &format!("{ext}/root/fremd"),
+            &format!("{ext}/root/primary/zuviel"),
+            "content://com.android.providers.downloads.documents/root/anders",
+            "content://com.android.providers.media.documents/root/images_root",
         ] {
             assert_eq!(p(bad), None, "{bad}");
         }
