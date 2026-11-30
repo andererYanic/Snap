@@ -134,6 +134,9 @@ pub(crate) async fn handle_request(
         | Request::VaultUnlock { .. }
         | Request::VaultRecover { .. }
         | Request::VaultChangePassword { .. }
+        | Request::VaultDeviceEnable { .. }
+        | Request::VaultDeviceUnlock { .. }
+        | Request::VaultDeviceDisable
         | Request::VaultLock
         | Request::VaultList
         | Request::VaultAdd { .. }
@@ -414,6 +417,9 @@ fn request_name(req: &Request) -> Option<&'static str> {
         Request::VaultUnlock { .. } => "vault.unlock",
         Request::VaultRecover { .. } => "vault.recover",
         Request::VaultChangePassword { .. } => "vault.password",
+        Request::VaultDeviceEnable { .. } => "vault.device.enable",
+        Request::VaultDeviceUnlock { .. } => "vault.device.unlock",
+        Request::VaultDeviceDisable => "vault.device.disable",
         Request::VaultLock => "vault.lock",
         Request::VaultList => "vault.list",
         Request::VaultAdd { .. } => "vault.add",
@@ -493,6 +499,14 @@ async fn read_docx(path: std::path::PathBuf, image_dir: Option<std::path::PathBu
     Ok(Response::Docx(doc))
 }
 
+/// Geräteschlüssel aus Base64 (genau 32 Byte, sonst Fehler ohne den Inhalt zu nennen).
+fn device_secret(b64: &str) -> Result<zeroize::Zeroizing<Vec<u8>>> {
+    match crate::vault::decode_device_secret(b64) {
+        Some(raw) => Ok(raw),
+        None => crate::api_bail!(InvalidInput, "Ungültiger Geräteschlüssel."),
+    }
+}
+
 /// Tresor: alles Rechenintensive (Argon2, Verschlüsseln) außerhalb der Laufzeit-Threads.
 async fn vault(inner: &std::sync::Arc<DaemonInner>, req: Request) -> Result<Response> {
     let inner2 = inner.clone();
@@ -513,6 +527,20 @@ async fn vault(inner: &std::sync::Arc<DaemonInner>, req: Request) -> Result<Resp
             Request::VaultChangePassword { old, new } => {
                 v.change_password(&old.0, &new.0)?;
                 Response::Success { message: "Passwort geändert.".into() }
+            }
+            Request::VaultDeviceEnable { password, secret } => {
+                let raw = device_secret(&secret.0)?;
+                v.device_enable(&password.0, &raw)?;
+                Response::VaultStatus(v.status())
+            }
+            Request::VaultDeviceUnlock { secret } => {
+                let raw = device_secret(&secret.0)?;
+                v.unlock_device(&raw)?;
+                Response::VaultStatus(v.status())
+            }
+            Request::VaultDeviceDisable => {
+                v.device_disable()?;
+                Response::VaultStatus(v.status())
             }
             Request::VaultLock => {
                 v.lock();

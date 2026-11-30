@@ -57,3 +57,9 @@ davon über Iroh.
   sind ungepflegt. Sie kommen nur indirekt (über Iroh bzw. Build-Makros) und sind ohne bekannte
   Lücke.
   Doppelversionen der Netlink-Crates entstehen innerhalb von Iroh und lassen sich nur dort lösen.
+
+## Android (Gradle)
+
+- `androidx.biometric:biometric` 1.1.0 (Apache-2.0, AndroidX) – Tresor per Biometrie bzw.
+  Bildschirmsperre. Keine Google-Play-Dienste; nutzt nur System-APIs (`BiometricPrompt`,
+  Keystore).

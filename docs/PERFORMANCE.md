@@ -1015,3 +1015,9 @@ Rückmeldung des Nutzers: Beim Zoomen werden Dateien zu langsam scharf.
   `TransferLocks` beide nur während offener Angebote und laufender Übertragungen wach, je mit
   Höchstdauer (3 bzw. 10 min, bei Fortschritt verlängert); danach sofort frei. Mehrverbrauch nur
   für die Dauer der Übertragung.
+
+## Review 62 – Tresor per Biometrie (2026-11-30)
+
+- Entsperren per Gerätefach: ein AES-GCM-Entpacken (Mikrosekunden) statt Argon2id (64 MiB, ~0,5–1 s
+  auf dem Handy) – schneller als das Passwort. Einrichten rechnet einmal Argon2id (Passwortprüfung).
+- Die Prüfung (Biometrie/Bildschirmsperre) zeigt das System; der Kern arbeitet in `spawn_blocking`.

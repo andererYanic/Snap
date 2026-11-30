@@ -95,6 +95,39 @@ class SnapCoreModule(private val ctx: ReactApplicationContext) : ReactContextBas
     return f
   }
 
+  /** Tresor per Biometrie: verfügbar (Gerät kann prüfen) und eingerichtet. */
+  @ReactMethod
+  fun vaultBioState(promise: Promise) {
+    val m = com.facebook.react.bridge.Arguments.createMap()
+    m.putBoolean("available", BiometricVault.available(ctx))
+    m.putBoolean("configured", BiometricVault.configured(ctx))
+    promise.resolve(m)
+  }
+
+  /** Einrichten (Passwort + Prüfung). Der Geräteschlüssel bleibt in Kotlin/Kern. */
+  @ReactMethod
+  fun vaultBioEnable(password: String, title: String, promise: Promise) {
+    val act = ctx.currentActivity as? androidx.fragment.app.FragmentActivity ?: return promise.reject("bio", "Keine Ansicht.")
+    act.runOnUiThread {
+      BiometricVault.enable(act, title, password) { err -> if (err == null) promise.resolve(true) else promise.reject("bio", err) }
+    }
+  }
+
+  /** Entsperren nach Prüfung; nur Erfolg/Fehler gehen an die Oberfläche. */
+  @ReactMethod
+  fun vaultBioUnlock(title: String, promise: Promise) {
+    val act = ctx.currentActivity as? androidx.fragment.app.FragmentActivity ?: return promise.reject("bio", "Keine Ansicht.")
+    act.runOnUiThread {
+      BiometricVault.unlock(act, title) { err -> if (err == null) promise.resolve(true) else promise.reject("bio", err) }
+    }
+  }
+
+  @ReactMethod
+  fun vaultBioDisable(promise: Promise) {
+    BiometricVault.disable(ctx)
+    promise.resolve(true)
+  }
+
   /** Öffnet eine Datei mit der passenden App (Android fragt ggf. nach der App). */
   @ReactMethod
   fun openFile(path: String, promise: Promise) {

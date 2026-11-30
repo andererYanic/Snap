@@ -560,6 +560,18 @@ pub enum Request {
         old: crate::fileops::archive::Password,
         new: crate::fileops::archive::Password,
     },
+    /// Entsperren per Biometrie einrichten: Passwort plus 32-Byte-Geräteschlüssel (Base64), den
+    /// die App im Android-Keystore schützt. Der Schlüssel wird nie zurückgegeben.
+    VaultDeviceEnable {
+        password: crate::fileops::archive::Password,
+        secret: crate::fileops::archive::Password,
+    },
+    /// Mit dem Geräteschlüssel entsperren (Base64).
+    VaultDeviceUnlock {
+        secret: crate::fileops::archive::Password,
+    },
+    /// Entsperren per Biometrie abschalten.
+    VaultDeviceDisable,
     VaultLock,
     VaultList,
     /// Dateien/Ordner aufnehmen; `remove`: Originale danach löschen (nicht in den Papierkorb).

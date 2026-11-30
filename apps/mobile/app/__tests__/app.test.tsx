@@ -1784,7 +1784,7 @@ test('Tresor: einrichten mit einmaligem Code, entsperren, öffnen', async () => 
     await act(async () => { await pressable(r, 'Sperren').props.onPress(); });
     await flush();
     await act(async () => { input('Passwort').props.onChangeText('sehr-geheim'); });
-    await act(async () => { await pressable(r, 'Entsperren').props.onPress(); });
+    await act(async () => { await pressable(r, 'Mit Passwort entsperren').props.onPress(); });
     await flush();
     await act(async () => { await pressable(r, 'Ausweise/pass.pdf').props.onPress(); });
     await flush();
@@ -2170,5 +2170,47 @@ test('Snap Drop empfangen: „Öffnen“ zeigt die Datei in Snap, „Anzeigen“
     expect(calls).toContainEqual(expect.objectContaining({ ListDir: expect.objectContaining({ path: '/storage/emulated/0/Download/Snap Drop' }) }));
   } finally {
     NativeModules.SnapCore.pdfInfo = hadPdf;
+  }
+});
+
+test('Tresor per Biometrie: Prüfung startet gesperrt von selbst, Einrichten verlangt das Passwort', async () => {
+  const { VaultPage } = require('../src/Vault');
+  const { snapTheme } = require('../src/theme');
+  const origRequest = NativeModules.SnapCore.request.getMockImplementation();
+  let st: any = { exists: true, unlocked: false, entries: null, auto_lock_secs: 300, retry_after_secs: 0, device: true };
+  NativeModules.SnapCore.request.mockImplementation(async (json: string) => {
+    const req = JSON.parse(json);
+    if (req === 'VaultStatus') return JSON.stringify({ VaultStatus: st });
+    if (req === 'VaultList') return JSON.stringify({ VaultEntries: { entries: [] } });
+    return origRequest(json);
+  });
+  NativeModules.SnapCore.vaultBioState = jest.fn(async () => ({ available: true, configured: true }));
+  NativeModules.SnapCore.vaultBioUnlock = jest.fn(async () => { st = { ...st, unlocked: true }; return true; });
+  NativeModules.SnapCore.vaultBioEnable = jest.fn(async () => true);
+  try {
+    let r!: ReactTestRenderer.ReactTestRenderer;
+    await act(async () => { r = mount(<VaultPage theme={snapTheme(false)} notify={() => {}} onOpen={() => {}} />); });
+    await flush();
+    await flush();
+    // Gesperrt + eingerichtet: Prüfung von selbst, danach entsperrt
+    expect(NativeModules.SnapCore.vaultBioUnlock).toHaveBeenCalledTimes(1);
+    expect(allText(r)).toContain('Mit Biometrie entsperren');
+    // Abschalten und neu einrichten: Passwort nötig, geht an die native Seite (nicht an den Kern-Request)
+    st = { ...st, device: false };
+    NativeModules.SnapCore.vaultBioState = jest.fn(async () => ({ available: true, configured: false }));
+    await act(async () => { r.unmount(); r = mount(<VaultPage theme={snapTheme(false)} notify={() => {}} onOpen={() => {}} />); });
+    await flush();
+    const sw = r.root.find((n) => n.props.accessibilityLabel === 'Mit Biometrie entsperren' && typeof n.props.onValueChange === 'function');
+    await act(async () => { sw.props.onValueChange(true); });
+    const field = r.root.find((n) => (n.type as any) === 'TextInput' && n.props.placeholder === 'Passwort');
+    await act(async () => { field.props.onChangeText('sehr-geheim'); });
+    await act(async () => { await pressable(r, 'Einrichten').props.onPress(); });
+    await flush();
+    expect(NativeModules.SnapCore.vaultBioEnable).toHaveBeenCalledWith('sehr-geheim', 'Entsperren per Biometrie einrichten');
+  } finally {
+    NativeModules.SnapCore.request.mockImplementation(origRequest);
+    delete NativeModules.SnapCore.vaultBioState;
+    delete NativeModules.SnapCore.vaultBioUnlock;
+    delete NativeModules.SnapCore.vaultBioEnable;
   }
 });
