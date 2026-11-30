@@ -50,6 +50,12 @@ export function onShare(cb: () => void) {
   const sub = new NativeEventEmitter(native()).addListener('snap-share', () => cb());
   return () => sub.remove();
 }
+/** Installierte Player für Videos bzw. Musik (ohne Snap), z. B. VLC. */
+export const mediaApps = (kind: 'video' | 'audio'): Promise<{ package: string; label: string }[]> =>
+  native().mediaApps?.(kind) ?? Promise.resolve([]);
+/** Datei mit einer bestimmten App öffnen (gewählter Player). */
+export const openFileWith = (path: string, pkg: string): Promise<boolean> => native().openFileWith(path, pkg);
+
 /** „Öffnen mit Snap“ bzw. „Ordner öffnen“ aus einer anderen App (einmalig abholen). */
 export interface ExternalOpen { kind: 'file' | 'dir' | 'unsupported'; path: string | null }
 export const takeOpen = (): Promise<ExternalOpen | null> => native().takeOpen?.() ?? Promise.resolve(null);

@@ -1015,3 +1015,13 @@ Rückmeldung des Nutzers: Beim Zoomen werden Dateien zu langsam scharf.
   `TransferLocks` beide nur während offener Angebote und laufender Übertragungen wach, je mit
   Höchstdauer (3 bzw. 10 min, bei Fortschritt verlängert); danach sofort frei. Mehrverbrauch nur
   für die Dauer der Übertragung.
+
+## Review 61 – Querformat, Wiedergabe im Hintergrund, Startseite anordnen (2026-11-30)
+
+- Querformat: Bildanzeige, PDF, Fotos und Dateien nutzen `useWindowDimensions` statt einmalig
+  beim Start gelesener Maße; beim Drehen wird einmal neu gerechnet (Seitenlage, Bildflächen aus
+  den gespeicherten Originalgrößen). Kein Neuladen der Dateien.
+- Weiterspielen: ein einziger App-weiter Player übernimmt Datei und Position; die Anzeige gibt
+  ihren Player beim Schließen frei – nie zwei gleichzeitig.
+- Drag & Drop der Startseite: Bewegung auf dem UI-Thread (Reanimated), gespeichert erst beim
+  Loslassen.

@@ -8,6 +8,10 @@ const P: Record<string, string> = {
   back: 'M15 5l-7 7 7 7',
   forward: 'M9 5l7 7-7 7',
   chevron: 'M10 7l5 5-5 5',
+  // Griff zum Verschieben (Drag & Drop), Stern (Favoriten), Uhr (zuletzt)
+  drag: 'M5 9h14M5 15h14',
+  star: 'M12 4l2.4 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.9 2.7 1.1-5.4-4-3.7 5.4-.6z',
+  clock: 'M12 7.5V12l3 2M20 12a8 8 0 1 1-16 0 8 8 0 0 1 16 0z',
   up: 'M6 15l6-6 6 6',
   close: 'M6 6l12 12M18 6L6 18',
   check: 'M5 12.5l4.5 4.5L19 7.5',

@@ -314,6 +314,11 @@ Stand: 2026-11-05 · Gilt für Daemon, CLI und Protokolle in diesem Repository.
   geladen (Hash geprüft). Drop-Dateien prüft der Kern wie oben (gemeinsamer Speicher, nicht aus
   dem Empfangsordner hinaus). Kennungen zerlegt der Kern streng und nur in kanonischer Form
   (`intent::doc_id_decode`, Fuzz-Ziel `document_id`). Der Tresor erscheint dort nie.
+- **Medien (2026-11-30):** Hintergrund-Wiedergabe über den nicht exportierten
+  `VideoPlaybackService` (Media3); gesteuert wird über die Medien-Sitzung der Mitteilung. Ein
+  gewählter Player bekommt die Datei nur lesend als `content://` (Paketname geprüft, nie Snap
+  selbst). Links aus Snap Drop öffnen nur nach Antippen, nur `http(s)` (Kern und App prüfen),
+  auf dem Sperrbildschirm erst nach dem Entsperren.
 - Keine Google-Dienste und keine Tracker. Verteilung als signierte APK über GitHub.
 
 ## PDF-Signaturen und Textmarker (entschieden 2026-11-09)

@@ -561,10 +561,30 @@ export function OfferSheet({ offer, theme, onDone }: { offer: drop.IncomingOffer
           <Pressable onPress={() => answer(false)} style={[s.tonal, s.grow]} accessibilityRole="button">
             <Text style={s.tonalText}>{t('Ablehnen')}</Text>
           </Pressable>
-          <Pressable onPress={() => answer(true)} style={[s.primary, s.grow]} accessibilityRole="button">
-            <Text style={s.primaryText}>{t('Annehmen')}</Text>
-          </Pressable>
+          {offer.link && /^https?:\/\//i.test(offer.link) ? (
+            // Link: annehmen und sofort öffnen
+            <Pressable
+              onPress={() => {
+                const link = offer.link!;
+                answer(true);
+                core.openLink(link).catch(() => {});
+              }}
+              style={[s.primary, s.grow]}
+              accessibilityRole="button"
+            >
+              <Text style={s.primaryText}>{t('Öffnen')}</Text>
+            </Pressable>
+          ) : (
+            <Pressable onPress={() => answer(true)} style={[s.primary, s.grow]} accessibilityRole="button">
+              <Text style={s.primaryText}>{t('Annehmen')}</Text>
+            </Pressable>
+          )}
         </View>
+        {offer.link && /^https?:\/\//i.test(offer.link) ? (
+          <Pressable onPress={() => answer(true)} style={s.textBtn} accessibilityRole="button">
+            <Text style={s.link}>{t('Nur kopieren')}</Text>
+          </Pressable>
+        ) : null}
         {!offer.contact ? (
           <Pressable onPress={() => answer(false, true)} style={s.textBtn} accessibilityRole="button">
             <Text style={[s.link, s.dangerText]}>{t('Ablehnen und blockieren')}</Text>

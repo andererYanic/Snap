@@ -95,6 +95,52 @@ class SnapCoreModule(private val ctx: ReactApplicationContext) : ReactContextBas
     return f
   }
 
+  /**
+   * Installierte Apps, die Videos bzw. Musik abspielen (z. B. VLC) – ohne Snap selbst.
+   * `kind`: "video" oder "audio". Liste `{ package, label }`, alphabetisch.
+   */
+  @ReactMethod
+  fun mediaApps(kind: String, promise: Promise) {
+    try {
+      val mime = if (kind == "audio") "audio/*" else "video/*"
+      val probe = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://${ctx.packageName}.files/probe"), mime)
+      val pm = ctx.packageManager
+      @Suppress("DEPRECATION")
+      val found = pm.queryIntentActivities(probe, 0)
+        .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+        .filter { it.first != ctx.packageName }
+        .distinctBy { it.first }
+        .sortedBy { it.second.lowercase() }
+      val arr = com.facebook.react.bridge.Arguments.createArray()
+      found.forEach { (pkg, label) ->
+        val m = com.facebook.react.bridge.Arguments.createMap()
+        m.putString("package", pkg)
+        m.putString("label", label.take(80))
+        arr.pushMap(m)
+      }
+      promise.resolve(arr)
+    } catch (e: Throwable) {
+      promise.resolve(com.facebook.react.bridge.Arguments.createArray())
+    }
+  }
+
+  /** Datei mit einer bestimmten App öffnen (gewählter Player); nur lesend. */
+  @ReactMethod
+  fun openFileWith(path: String, pkg: String, promise: Promise) {
+    val f = regularFile(path) ?: return promise.reject("open", "Nur Dateien lassen sich öffnen.")
+    if (pkg == ctx.packageName || !pkg.matches(Regex("[A-Za-z0-9_.]{1,200}"))) return promise.reject("open", "Ungültige App.")
+    try {
+      val intent = Intent(Intent.ACTION_VIEW)
+        .setDataAndType(contentUri(f), mimeOf(f))
+        .setPackage(pkg)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+      ctx.startActivity(intent)
+      promise.resolve(true)
+    } catch (e: Throwable) {
+      promise.reject("open", "Die gewählte App ist nicht mehr verfügbar.")
+    }
+  }
+
   /** Öffnet eine Datei mit der passenden App (Android fragt ggf. nach der App). */
   @ReactMethod
   fun openFile(path: String, promise: Promise) {
