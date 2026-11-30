@@ -40,4 +40,9 @@
     <string name="drop_sent">Sent to %1$s.</string>
     <string name="drop_send_failed">Sending to %1$s failed: %2$s</string>
     <string name="drop_show">Show</string>
+    <string name="drop_offer_link">wants to send you a link</string>
+    <string name="drop_kind_image">Image</string>
+    <string name="drop_kind_video">Video</string>
+    <string name="drop_kind_audio">Audio</string>
+    <string name="drop_kind_archive">Archive</string>
 </resources>

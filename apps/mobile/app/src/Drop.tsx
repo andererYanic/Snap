@@ -519,7 +519,11 @@ export function OfferSheet({ offer, theme, onDone }: { offer: drop.IncomingOffer
             ? offer.link
               ? t('{name} möchte dir einen Link senden.', { name })
               : t('{name} möchte dir einen Text senden.', { name })
-            : t('{name} möchte dir {files} senden ({size}).', { name, files: filesLabel(offer.files.length), size: size(offer.total) })}
+            : t('{name} möchte dir {files} senden ({size}).', {
+                name,
+                files: filesLabel(offer.files.length),
+                size: fileFormats(offer.files) ? `${fileFormats(offer.files)} · ${size(offer.total)}` : size(offer.total),
+              })}
         </Text>
         {offer.text ? (
           <View style={s.fileBox}>
@@ -593,6 +597,18 @@ export function OfferSheet({ offer, theme, onDone }: { offer: drop.IncomingOffer
       </View>
     </Sheet>
   );
+}
+
+/** Formate eines Angebots aus den Dateiendungen, z. B. „ZIP, DOCX“ (höchstens vier, dann „…“). */
+export function fileFormats(files: { name: string; mime: string }[]): string {
+  const out: string[] = [];
+  for (const f of files) {
+    const dot = f.name.lastIndexOf('.');
+    const ext = f.mime === drop.FOLDER_MIME ? t('Ordner') : dot > 0 ? f.name.slice(dot + 1) : '';
+    const label = /^[\p{L}\p{N}]{1,5}$/u.test(ext) ? ext.toUpperCase() : ext === t('Ordner') ? ext : '';
+    if (label && !out.includes(label)) out.push(label);
+  }
+  return out.length > 4 ? `${out.slice(0, 4).join(', ')} …` : out.join(', ');
 }
 
 /** Kurzanfrage über Bluetooth (Offline-Weg). Absender noch unbestätigt. */

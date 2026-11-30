@@ -45,4 +45,9 @@
     <string name="drop_sent">An %1$s gesendet.</string>
     <string name="drop_send_failed">Senden an %1$s fehlgeschlagen: %2$s</string>
     <string name="drop_show">Anzeigen</string>
+    <string name="drop_offer_link">möchte dir einen Link senden</string>
+    <string name="drop_kind_image">Bild</string>
+    <string name="drop_kind_video">Video</string>
+    <string name="drop_kind_audio">Audio</string>
+    <string name="drop_kind_archive">Archiv</string>
 </resources>

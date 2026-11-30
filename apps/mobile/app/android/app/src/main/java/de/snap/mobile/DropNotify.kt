@@ -159,15 +159,50 @@ object DropNotify {
     }
   }
 
-  /** Text des Angebots: was, wie groß – und bei Fremden der Prüfcode. */
-  fun describe(ctx: Context, files: Int, total: Long, contact: Boolean, code: String): Pair<String, String> {
+  /**
+   * Formate des Angebots: Dateiendungen der (bis zu drei) Namen, z. B. „ZIP, DOCX“; ohne Endung die
+   * grobe Art (Bild, Video, PDF …). Endungen sind schon bereinigt (Kern); hier nur Buchstaben und
+   * Ziffern, höchstens 5 Zeichen.
+   */
+  fun formats(ctx: Context, ev: JSONObject, files: Int): String {
+    val names = ev.optJSONArray("names")
+    val out = mutableListOf<String>()
+    if (names != null) for (i in 0 until minOf(names.length(), 3)) {
+      val n = names.optString(i)
+      val ext = n.substringAfterLast('.', "").takeIf { it.isNotEmpty() && it.length <= 5 && it.all(Char::isLetterOrDigit) && n.indexOf('.') > 0 }
+      if (ext != null) out.add(ext.uppercase())
+    }
+    if (out.isEmpty()) {
+      val kinds = ev.optJSONArray("kinds")
+      if (kinds != null) for (i in 0 until kinds.length()) {
+        when (kinds.optString(i)) {
+          "image" -> out.add(ctx.getString(R.string.drop_kind_image))
+          "video" -> out.add(ctx.getString(R.string.drop_kind_video))
+          "audio" -> out.add(ctx.getString(R.string.drop_kind_audio))
+          "pdf" -> out.add("PDF")
+          "archive" -> out.add(ctx.getString(R.string.drop_kind_archive))
+        }
+      }
+    }
+    val uniq = out.distinct()
+    val more = if (files > 3 && uniq.isNotEmpty()) " …" else ""
+    return uniq.joinToString(", ") + more
+  }
+
+  /** Text des Angebots: was (Link, Text oder Dateien mit Format), wie groß – bei Fremden der Prüfcode. */
+  fun describe(ctx: Context, files: Int, total: Long, contact: Boolean, code: String, ev: JSONObject? = null): Pair<String, String> {
     val what = if (files == 0) {
-      ctx.getString(R.string.drop_offer_text)
+      // Link oder Text (am Ereignis erkannt: Link nur http/https)
+      val isLink = ev != null && safeLink(ev) != null ||
+        ev?.optJSONArray("kinds")?.let { k -> (0 until k.length()).any { k.optString(it) == "link" } } == true
+      ctx.getString(if (isLink) R.string.drop_offer_link else R.string.drop_offer_text)
     } else {
+      val fmt = ev?.let { formats(ctx, it, files) }.orEmpty()
+      val size = Formatter.formatShortFileSize(ctx, total)
       ctx.getString(
         R.string.drop_offer_files,
         ctx.resources.getQuantityString(R.plurals.drop_files, files, files),
-        Formatter.formatShortFileSize(ctx, total),
+        if (fmt.isEmpty()) size else "$fmt · $size",
       )
     }
     val full = if (contact) what else what + "\n" + ctx.getString(R.string.drop_offer_code, code)
@@ -204,7 +239,7 @@ object DropNotify {
     val files = ev.optInt("files")
     val total = ev.optLong("total")
     val code = ev.optString("code")
-    val (what, text) = describe(ctx, files, total, contact, code)
+    val (what, text) = describe(ctx, files, total, contact, code, ev)
     // Dateinamen (bereinigt vom Kern): nur in der privaten Fassung bzw. im entsperrten Popup
     val names = fileNames(ctx, ev, files)
     val textWithNames = if (names.isEmpty()) text else "$names\n\n$text"
