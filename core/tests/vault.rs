@@ -165,3 +165,85 @@ fn walk(p: &Path) -> Vec<std::path::PathBuf> {
 fn contains(hay: &[u8], needle: &[u8]) -> bool {
     hay.windows(needle.len()).any(|w| w == needle)
 }
+
+fn status(r: Response) -> space_core::vault::VaultStatus {
+    match r {
+        Response::VaultStatus(s) => s,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Entsperren per Biometrie (Gerätefach): einrichten nur mit richtigem Passwort, entsperren nur
+/// mit genau dem Geräteschlüssel, Fehlversuche gedrosselt, abschaltbar, Passwortwechsel behält
+/// das Fach, Schlüssel nie in Antworten, Protokollen oder auf der Platte.
+#[tokio::test(flavor = "multi_thread")]
+async fn tresor_per_biometrie() {
+    let tmp = tempfile::tempdir().unwrap();
+    let d = start(&tmp.path().join("d")).await;
+    ok(&d.request(Request::VaultCreate { password: pw("richtig-gutes-pw") }).await);
+    ok(&d.request(Request::VaultLock).await);
+    let secret = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="; // 32 Byte
+    let other = "HxAdHBsaGRgXFhUUExIREA8ODQwLCgkIBwYFBAMCAQA=";
+
+    // Nicht eingerichtet: Entsperren abgewiesen
+    assert!(matches!(d.request(Request::VaultDeviceUnlock { secret: pw(secret) }).await, Response::Error { .. }));
+    // Einrichten: falsches Passwort, falsche Schlüssellänge, kein Base64 → abgewiesen
+    assert!(matches!(
+        d.request(Request::VaultDeviceEnable { password: pw("falsch-falsch"), secret: pw(secret) }).await,
+        Response::Error { .. }
+    ));
+    for bad in ["AAEC", "", "kein base64 !!", "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8fHw=="] {
+        assert!(
+            matches!(
+                d.request(Request::VaultDeviceEnable { password: pw("richtig-gutes-pw"), secret: pw(bad) }).await,
+                Response::Error { .. }
+            ),
+            "{bad}"
+        );
+    }
+    let st =
+        status(d.request(Request::VaultDeviceEnable { password: pw("richtig-gutes-pw"), secret: pw(secret) }).await);
+    assert!(st.device && st.unlocked, "eingerichtet und entsperrt: {st:?}");
+    // Der Schlüssel steht nirgends auf der Platte
+    for f in walk(&tmp.path().join("d")) {
+        let data = std::fs::read(&f).unwrap_or_default();
+        assert!(!contains(&data, secret.as_bytes()), "{f:?}");
+    }
+
+    // Entsperren: richtiger Schlüssel ja, anderer nein
+    ok(&d.request(Request::VaultLock).await);
+    assert!(matches!(d.request(Request::VaultDeviceUnlock { secret: pw(other) }).await, Response::Error { .. }));
+    let st = status(d.request(Request::VaultDeviceUnlock { secret: pw(secret) }).await);
+    assert!(st.unlocked);
+
+    // Passwort ändern: Gerätefach bleibt gültig
+    ok(&d.request(Request::VaultChangePassword { old: pw("richtig-gutes-pw"), new: pw("neues-gutes-pw") }).await);
+    ok(&d.request(Request::VaultLock).await);
+    assert!(status(d.request(Request::VaultDeviceUnlock { secret: pw(secret) }).await).unlocked);
+
+    // Fehlversuche zählen wie beim Passwort (Drosselung)
+    ok(&d.request(Request::VaultLock).await);
+    for _ in 0..5 {
+        assert!(matches!(d.request(Request::VaultDeviceUnlock { secret: pw(other) }).await, Response::Error { .. }));
+    }
+    let st = status(d.request(Request::VaultStatus).await);
+    assert!(st.retry_after_secs > 0, "gedrosselt: {st:?}");
+    // Auch der richtige Schlüssel wartet die Sperrzeit ab
+    assert!(matches!(d.request(Request::VaultDeviceUnlock { secret: pw(secret) }).await, Response::Error { .. }));
+
+    // Abschalten: Fach weg, Entsperren per Gerät nicht mehr möglich
+    let st = status(d.request(Request::VaultDeviceDisable).await);
+    assert!(!st.device);
+    tokio::time::sleep(std::time::Duration::from_millis(2100)).await;
+    assert!(matches!(d.request(Request::VaultDeviceUnlock { secret: pw(secret) }).await, Response::Error { .. }));
+    d.shutdown().await;
+}
+
+#[test]
+fn geraeteschluessel_nie_in_protokollen() {
+    let r = Request::VaultDeviceEnable { password: pw("pw-geheim"), secret: pw("SCHLUESSEL-GEHEIM") };
+    let s = format!("{r:?}");
+    assert!(!s.contains("GEHEIM") && !s.contains("pw-geheim"), "{s}");
+    let r = Request::VaultDeviceUnlock { secret: pw("SCHLUESSEL-GEHEIM") };
+    assert!(!format!("{r:?}").contains("GEHEIM"));
+}

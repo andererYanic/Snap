@@ -212,6 +212,9 @@ pub fn required_capability(req: &Request) -> Capability {
         | Request::VaultUnlock { .. }
         | Request::VaultRecover { .. }
         | Request::VaultChangePassword { .. }
+        | Request::VaultDeviceEnable { .. }
+        | Request::VaultDeviceUnlock { .. }
+        | Request::VaultDeviceDisable
         | Request::VaultLock
         | Request::VaultList
         | Request::VaultAdd { .. }

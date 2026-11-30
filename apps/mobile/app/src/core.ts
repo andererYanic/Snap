@@ -50,6 +50,12 @@ export function onShare(cb: () => void) {
   const sub = new NativeEventEmitter(native()).addListener('snap-share', () => cb());
   return () => sub.remove();
 }
+/** Tresor per Biometrie bzw. Bildschirmsperre (Geräteschlüssel bleibt in Kotlin/Kern). */
+export const vaultBioState = (): Promise<{ available: boolean; configured: boolean }> =>
+  native().vaultBioState?.() ?? Promise.resolve({ available: false, configured: false });
+export const vaultBioEnable = (password: string, title: string): Promise<boolean> => native().vaultBioEnable(password, title);
+export const vaultBioUnlock = (title: string): Promise<boolean> => native().vaultBioUnlock(title);
+export const vaultBioDisable = (): Promise<boolean> => native().vaultBioDisable?.() ?? Promise.resolve(true);
 /** Installierte Player für Videos bzw. Musik (ohne Snap), z. B. VLC. */
 export const mediaApps = (kind: 'video' | 'audio'): Promise<{ package: string; label: string }[]> =>
   native().mediaApps?.(kind) ?? Promise.resolve([]);

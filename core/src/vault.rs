@@ -89,6 +89,20 @@ pub struct KeyFile {
     pub created: i64,
     pub password: Wrapped,
     pub recovery: Wrapped,
+    /// Drittes Fach: Entsperren per Biometrie bzw. Bildschirmsperre des Handys (zuschaltbar).
+    /// Der 256-Bit-Schlüssel dafür liegt nur im Android-Keystore (Sicherheitschip) und wird nach
+    /// erfolgreicher Prüfung hereingereicht – nie zurückgegeben.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device: Option<DeviceWrapped>,
+}
+
+/// Tresorschlüssel, verpackt mit einem 256-Bit-Zufallsschlüssel des Geräts (AES-256-GCM, ohne
+/// Argon2 – der Schlüssel hat volle Zufallsstärke).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceWrapped {
+    pub nonce: String,
+    pub key: String,
 }
 
 fn derive(secret: &[u8], kdf: &Kdf) -> Result<Key> {
@@ -146,6 +160,51 @@ fn unwrap(w: &Wrapped, secret: &[u8], label: &[u8], wrong_msg: &str) -> Result<K
 
 const LABEL_PW: &[u8] = b"snap-vault-v1/key/password";
 const LABEL_REC: &[u8] = b"snap-vault-v1/key/recovery";
+const LABEL_DEV: &[u8] = b"snap-vault-v1/key/device";
+/// Länge des Geräteschlüssels (Byte).
+pub const DEVICE_KEY_LEN: usize = 32;
+
+/// Tresorschlüssel mit dem Geräteschlüssel verpacken.
+pub fn wrap_device(master: &[u8; 32], secret: &[u8]) -> Result<DeviceWrapped> {
+    let kek: [u8; 32] = secret.try_into().map_err(|_| anyhow::anyhow!("Geräteschlüssel hat die falsche Länge"))?;
+    let kek = Zeroizing::new(kek);
+    let nonce: [u8; 12] = rand()?;
+    let mut buf = master.to_vec();
+    aead(&kek)?
+        .seal_in_place_append_tag(Nonce::assume_unique_for_key(nonce), Aad::from(LABEL_DEV), &mut buf)
+        .map_err(|_| anyhow::anyhow!("Verschlüsselung fehlgeschlagen"))?;
+    Ok(DeviceWrapped { nonce: b64().encode(&nonce), key: b64().encode(&buf) })
+}
+
+/// Geräteschlüssel aus Base64 lesen (genau [`DEVICE_KEY_LEN`] Byte).
+pub fn decode_device_secret(s: &str) -> Option<Zeroizing<Vec<u8>>> {
+    let raw = Zeroizing::new(b64().decode(s.trim().as_bytes()).ok()?);
+    (raw.len() == DEVICE_KEY_LEN).then_some(raw)
+}
+
+/// Mit dem Geräteschlüssel entpacken.
+pub fn unwrap_device(w: &DeviceWrapped, secret: &[u8]) -> Result<Key> {
+    let Ok(kek) = <[u8; 32]>::try_from(secret) else {
+        return Err(wrong("Entsperren per Biometrie fehlgeschlagen – bitte das Passwort verwenden."));
+    };
+    let kek = Zeroizing::new(kek);
+    let nonce: [u8; 12] = b64()
+        .decode(w.nonce.as_bytes())
+        .ok()
+        .and_then(|n| n.try_into().ok())
+        .ok_or_else(|| anyhow::anyhow!("Tresor-Datei beschädigt"))?;
+    let mut buf = b64().decode(w.key.as_bytes()).context("Tresor-Datei beschädigt")?;
+    if buf.len() != 32 + TAG {
+        api_bail!(InvalidInput, "Tresor-Datei beschädigt.");
+    }
+    let plain = aead(&kek)?
+        .open_in_place(Nonce::assume_unique_for_key(nonce), Aad::from(LABEL_DEV), &mut buf)
+        .map_err(|_| wrong("Entsperren per Biometrie fehlgeschlagen – bitte das Passwort verwenden."))?;
+    let mut key = Zeroizing::new([0u8; 32]);
+    key.copy_from_slice(plain);
+    zeroize::Zeroize::zeroize(&mut buf);
+    Ok(key)
+}
 
 /// Wiederherstellungscode: 20 Zufallsbytes, Base32 ohne verwechselbare Zeichen, in Vierergruppen.
 const CODE_ALPHABET: &[u8; 32] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -191,6 +250,7 @@ pub fn create_keys(password: &str, now: i64) -> Result<(KeyFile, Key, String)> {
         created: now,
         password: wrap(&master, password.as_bytes(), LABEL_PW)?,
         recovery: wrap(&master, normalize_code(&code).as_bytes(), LABEL_REC)?,
+        device: None,
     };
     Ok((file, master, code))
 }
@@ -408,6 +468,9 @@ pub struct VaultStatus {
     pub auto_lock_secs: u64,
     /// Nach zu vielen falschen Versuchen: so lange warten.
     pub retry_after_secs: u64,
+    /// Entsperren per Biometrie/Bildschirmsperre ist eingerichtet.
+    #[serde(default)]
+    pub device: bool,
 }
 
 struct Unlocked {
@@ -488,6 +551,7 @@ impl Vault {
             entries,
             auto_lock_secs: AUTO_LOCK_SECS,
             retry_after_secs: self.retry_after(),
+            device: self.read_keys().map(|f| f.device.is_some()).unwrap_or(false),
         }
     }
 
@@ -590,6 +654,51 @@ impl Vault {
         let key = res?;
         rewrap_password(&mut file, &key, new)?;
         self.write_atomic(&self.key_file(), &serde_json::to_vec_pretty(&file)?)
+    }
+
+    /// Entsperren per Biometrie einrichten: Passwort prüfen, Tresorschlüssel zusätzlich mit dem
+    /// Geräteschlüssel verpacken (ersetzt ein altes Gerätefach). Danach entsperrt.
+    pub fn device_enable(&self, password: &str, secret: &[u8]) -> Result<()> {
+        if secret.len() != DEVICE_KEY_LEN {
+            api_bail!(InvalidInput, "Geräteschlüssel hat die falsche Länge.");
+        }
+        self.check_throttle()?;
+        let _w = self.write.lock().unwrap_or_else(|e| e.into_inner());
+        let mut file = self.read_keys()?;
+        let res = unlock_password(&file, password);
+        self.note_attempt(res.is_ok());
+        let key = res?;
+        file.device = Some(wrap_device(&key, secret)?);
+        self.write_atomic(&self.key_file(), &serde_json::to_vec_pretty(&file)?)?;
+        *self.lock_state() = Some(Unlocked { key, last_use: Instant::now() });
+        Ok(())
+    }
+
+    /// Mit dem Geräteschlüssel entsperren (nach Biometrie bzw. Bildschirmsperre). Fehlversuche
+    /// zählen wie beim Passwort.
+    pub fn unlock_device(&self, secret: &[u8]) -> Result<()> {
+        self.check_throttle()?;
+        let file = self.read_keys()?;
+        let Some(w) = file.device.as_ref() else {
+            api_bail!(NotFound, "Entsperren per Biometrie ist nicht eingerichtet.");
+        };
+        let res = unwrap_device(w, secret);
+        self.note_attempt(res.is_ok());
+        let key = res?;
+        open_index(&key, &std::fs::read(self.index_file())?)?;
+        *self.lock_state() = Some(Unlocked { key, last_use: Instant::now() });
+        Ok(())
+    }
+
+    /// Entsperren per Biometrie abschalten (Gerätefach entfernen). Braucht kein Passwort: Es
+    /// verringert nur die Wege hinein.
+    pub fn device_disable(&self) -> Result<()> {
+        let _w = self.write.lock().unwrap_or_else(|e| e.into_inner());
+        let mut file = self.read_keys()?;
+        if file.device.take().is_some() {
+            self.write_atomic(&self.key_file(), &serde_json::to_vec_pretty(&file)?)?;
+        }
+        Ok(())
     }
 
     /// Sperren: Schlüssel vergessen (überschrieben) und geöffnete Dateien löschen.
@@ -851,5 +960,36 @@ mod tests {
         assert!(clean_name("../x").is_none() && clean_name("a/./b").is_none() && clean_name("").is_none());
         assert!(id_bytes(&"a".repeat(32)).is_ok());
         assert!(id_bytes("../../etc/passwd").is_err() && id_bytes(&"A".repeat(32)).is_err());
+    }
+
+    #[test]
+    fn geraetefach_manipuliert_und_alte_dateien() {
+        let (file, master, _) = create_keys("geheim123", 1).unwrap();
+        let secret = [7u8; 32];
+        let w = wrap_device(&master, &secret).unwrap();
+        assert_eq!(*unwrap_device(&w, &secret).unwrap(), *master);
+        assert!(unwrap_device(&w, &[8u8; 32]).is_err(), "anderer Schlüssel");
+        assert!(unwrap_device(&w, &secret[..31]).is_err(), "falsche Länge");
+        // Verändertes Chiffrat bzw. Nonce
+        let mut bad = w.clone();
+        let mut raw = b64().decode(bad.key.as_bytes()).unwrap();
+        raw[0] ^= 1;
+        bad.key = b64().encode(&raw);
+        assert!(unwrap_device(&bad, &secret).is_err());
+        let mut bad = w.clone();
+        bad.nonce = b64().encode(&[0u8; 12]);
+        assert!(unwrap_device(&bad, &secret).is_err());
+        // Fach eines Tresors passt nicht zu einem anderen Label (Passwort-Fach)
+        assert!(unwrap(&file.password, &secret, LABEL_DEV, "x").is_err());
+        // Alte Schlüsseldatei ohne Gerätefach wird gelesen, neue mit Fach ebenso
+        let mut json: serde_json::Value = serde_json::to_value(&file).unwrap();
+        assert!(json.get("device").is_none(), "ohne Fach nicht geschrieben");
+        let back: KeyFile = serde_json::from_value(json.clone()).unwrap();
+        assert!(back.device.is_none());
+        json["device"] = serde_json::to_value(&w).unwrap();
+        let with: KeyFile = serde_json::from_value(json).unwrap();
+        assert_eq!(with.device, Some(w));
+        assert!(decode_device_secret(&b64().encode(&secret)).is_some());
+        assert!(decode_device_secret("AAEC").is_none());
     }
 }

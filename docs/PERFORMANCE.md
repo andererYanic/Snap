@@ -1025,3 +1025,9 @@ Rückmeldung des Nutzers: Beim Zoomen werden Dateien zu langsam scharf.
   ihren Player beim Schließen frei – nie zwei gleichzeitig.
 - Drag & Drop der Startseite: Bewegung auf dem UI-Thread (Reanimated), gespeichert erst beim
   Loslassen.
+
+## Review 62 – Tresor per Biometrie (2026-11-30)
+
+- Entsperren per Gerätefach: ein AES-GCM-Entpacken (Mikrosekunden) statt Argon2id (64 MiB, ~0,5–1 s
+  auf dem Handy) – schneller als das Passwort. Einrichten rechnet einmal Argon2id (Passwortprüfung).
+- Die Prüfung (Biometrie/Bildschirmsperre) zeigt das System; der Kern arbeitet in `spawn_blocking`.

@@ -314,6 +314,11 @@ Stand: 2026-11-05 · Gilt für Daemon, CLI und Protokolle in diesem Repository.
   geladen (Hash geprüft). Drop-Dateien prüft der Kern wie oben (gemeinsamer Speicher, nicht aus
   dem Empfangsordner hinaus). Kennungen zerlegt der Kern streng und nur in kanonischer Form
   (`intent::doc_id_decode`, Fuzz-Ziel `document_id`). Der Tresor erscheint dort nie.
+- **Tresor per Biometrie (2026-11-30):** zuschaltbares drittes Schlüsselfach, Geräteschlüssel im
+  Android-Keystore (nur nach Biometrie „Strong“ oder Bildschirmsperre, je Benutzung; ungültig
+  bei neuem Fingerabdruck). Der Schlüssel geht nur in den Kern, nie zurück und nicht über die
+  Oberfläche; Fehlversuche gedrosselt (`docs/VAULT_FORMAT.md`). `androidx.biometric` (AndroidX,
+  ohne Google-Dienste).
 - **Medien (2026-11-30):** Hintergrund-Wiedergabe über den nicht exportierten
   `VideoPlaybackService` (Media3); gesteuert wird über die Medien-Sitzung der Mitteilung. Ein
   gewählter Player bekommt die Datei nur lesend als `content://` (Paketname geprüft, nie Snap

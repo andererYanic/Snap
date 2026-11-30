@@ -1,8 +1,8 @@
 // Tresor: Dateien mit Passwort verschlüsselt auf dem Gerät. Einrichten (Passwort + einmal
 // angezeigter Wiederherstellungscode), Entsperren, Inhalt ansehen, herausholen, löschen.
 // Der Kern sperrt nach 5 Minuten ohne Benutzung; die App sperrt zusätzlich im Hintergrund.
-import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useState, useRef } from 'react';
+import { ActivityIndicator, Alert, FlatList, Pressable, StyleSheet, View, Switch } from 'react-native';
 import * as core from './core';
 import { humanSize, request } from './core';
 import { locale, t } from './i18n';
@@ -15,7 +15,7 @@ import { Glyph, themed } from './ui';
  *  Hintergrund nicht sofort (die andere App liest die Datei noch); der Kern sperrt nach 5 Minuten. */
 export const handoff = { at: 0 };
 
-interface Status { exists: boolean; unlocked: boolean; entries: number | null; retry_after_secs: number }
+interface Status { exists: boolean; unlocked: boolean; entries: number | null; retry_after_secs: number; device?: boolean }
 interface Entry { id: string; name: string; size: number; added: number }
 
 export function VaultPage({ theme, notify, onOpen }: {
@@ -33,9 +33,14 @@ export function VaultPage({ theme, notify, onOpen }: {
   const [recover, setRecover] = useState(false);
   const [recCode, setRecCode] = useState('');
   const [busy, setBusy] = useState(false);
+  // Entsperren per Biometrie bzw. Bildschirmsperre
+  const [bio, setBio] = useState<{ available: boolean; configured: boolean }>({ available: false, configured: false });
+  const [bioSetup, setBioSetup] = useState(false);
+  const bioTried = useRef(false);
   const fail = (e: any) => notify(e?.message ?? String(e));
 
   const load = useCallback(async () => {
+    core.vaultBioState().then(setBio).catch(() => {});
     try {
       const st = await request<Status>('VaultStatus');
       setStatus(st);
@@ -71,6 +76,32 @@ export function VaultPage({ theme, notify, onOpen }: {
           await load();
         });
   const unlock = () => busyRun(async () => { await request({ VaultUnlock: { password: pw } }); await load(); });
+  const bioReady = bio.available && bio.configured && !!status?.device;
+  const bioUnlock = () =>
+    busyRun(async () => {
+      await core.vaultBioUnlock(t('Tresor entsperren'));
+      await load();
+    });
+  // Gesperrt und eingerichtet: Prüfung beim Öffnen einmal von selbst anbieten
+  useEffect(() => {
+    if (status && status.exists && !status.unlocked && bioReady && !bioTried.current && status.retry_after_secs === 0) {
+      bioTried.current = true;
+      bioUnlock();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, bioReady]);
+  const bioEnable = () =>
+    busyRun(async () => {
+      await core.vaultBioEnable(pw, t('Entsperren per Biometrie einrichten'));
+      setBioSetup(false);
+      notify(t('Der Tresor lässt sich jetzt per Biometrie bzw. Bildschirmsperre öffnen.'));
+      await load();
+    });
+  const bioDisable = () =>
+    Alert.alert(t('Biometrie abschalten?'), t('Danach öffnet nur noch das Passwort den Tresor.'), [
+      { text: t('Abbrechen'), style: 'cancel' },
+      { text: t('Abschalten'), style: 'destructive', onPress: () => core.vaultBioDisable().then(() => setTimeout(load, 300)).catch(fail) },
+    ]);
   const doRecover = () =>
     pw !== pw2
       ? notify(t('Die Passwörter stimmen nicht überein.'))
@@ -154,9 +185,14 @@ export function VaultPage({ theme, notify, onOpen }: {
         <Icon name="shield" size={36} color={theme.text2 as string} />
         <Text style={s.title}>{t('Tresor gesperrt')}</Text>
         {status.retry_after_secs > 0 && <Text style={s.text}>{t('Zu viele falsche Versuche – bitte {n} s warten.', { n: status.retry_after_secs })}</Text>}
+        {bioReady && (
+          <Pressable onPress={bioUnlock} disabled={busy} style={[s.primary, busy && s.disabled]} accessibilityRole="button">
+            <Text style={s.primaryText}>{t('Mit Biometrie oder Bildschirmsperre')}</Text>
+          </Pressable>
+        )}
         {field(pw, setPw, t('Passwort'))}
-        <Pressable onPress={unlock} disabled={busy || !pw} style={[s.primary, (busy || !pw) && s.disabled]} accessibilityRole="button">
-          {busy ? <ActivityIndicator color="#0B1F1A" /> : <Text style={s.primaryText}>{t('Entsperren')}</Text>}
+        <Pressable onPress={unlock} disabled={busy || !pw} style={[bioReady ? s.tonal : s.primary, (busy || !pw) && s.disabled]} accessibilityRole="button">
+          {busy && !bioReady ? <ActivityIndicator color="#0B1F1A" /> : <Text style={bioReady ? s.linkText : s.primaryText}>{t('Mit Passwort entsperren')}</Text>}
         </Pressable>
         <Pressable onPress={() => setRecover(true)} style={s.link}><Text style={s.linkText}>{t('Passwort vergessen?')}</Text></Pressable>
       </View>
@@ -171,6 +207,37 @@ export function VaultPage({ theme, notify, onOpen }: {
           <Text style={s.linkText}>{t('Sperren')}</Text>
         </Pressable>
       </View>
+      {bio.available && (
+        <View style={s.bioBox}>
+          {bioSetup ? (
+            <>
+              <Text style={s.muted}>{t('Zum Einrichten einmal das Tresor-Passwort eingeben, dann Fingerabdruck, Gesicht oder Bildschirmsperre bestätigen.')}</Text>
+              {field(pw, setPw, t('Passwort'))}
+              <View style={s.bioRow}>
+                <Pressable onPress={() => { setBioSetup(false); setPw(''); }} style={s.link}><Text style={s.linkText}>{t('Abbrechen')}</Text></Pressable>
+                <Pressable onPress={bioEnable} disabled={busy || !pw} style={[s.primary, s.grow, (busy || !pw) && s.disabled]} accessibilityRole="button">
+                  <Text style={s.primaryText}>{t('Einrichten')}</Text>
+                </Pressable>
+              </View>
+            </>
+          ) : (
+            <View style={s.bioRow}>
+              <Icon name="key" size={20} color={theme.text2 as string} />
+              <View style={s.grow}>
+                <Text style={s.text}>{t('Mit Biometrie entsperren')}</Text>
+                <Text style={s.muted}>{t('Fingerabdruck, Gesicht oder Bildschirmsperre des Handys')}</Text>
+              </View>
+              <Switch
+                value={!!status.device && bio.configured}
+                onValueChange={(v) => (v ? setBioSetup(true) : bioDisable())}
+                trackColor={{ true: theme.accent as string, false: theme.surface2 as string }}
+                thumbColor={theme.surface as string}
+                accessibilityLabel={t('Mit Biometrie entsperren')}
+              />
+            </View>
+          )}
+        </View>
+      )}
       {busy && <ActivityIndicator color={theme.accent as string} />}
       <FlatList
         data={entries ?? []}
@@ -213,5 +280,8 @@ const styles = themed((th) =>
     bar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8 },
     lockBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, padding: 8 },
     row: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, minHeight: 60 },
+    tonal: { backgroundColor: th.accentSoft, borderRadius: 24, height: 48, alignItems: 'center', justifyContent: 'center' },
+    bioBox: { marginHorizontal: 16, marginBottom: 8, padding: 12, gap: 10, borderRadius: 12, backgroundColor: th.surface },
+    bioRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   }),
 );

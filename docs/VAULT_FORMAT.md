@@ -14,6 +14,23 @@ abgeglichen, durchsucht oder für Vorschaubilder gelesen.
 - Schlüsselparameter einer veränderten Datei werden vor dem Rechnen begrenzt (8–512 MiB, 1–10
   Durchläufe, 1–4 Spuren).
 
+## Entsperren per Biometrie (Android, zuschaltbar; Entscheidung 2026-11-30)
+
+- Drittes Fach `device` in `vault.json`: Tresorschlüssel, verpackt mit einem 256-Bit-
+  **Geräteschlüssel** (Zufall, erzeugt auf dem Handy) per AES-256-GCM, AAD
+  `snap-vault-v1/key/device` (kein Argon2 – volle Zufallsstärke). Alte Dateien ohne Fach bleiben
+  gültig.
+- Der Geräteschlüssel liegt nur verschlüsselt im privaten App-Ordner (`vault-device`); den
+  Schlüssel dazu hält der Android-Keystore (Sicherheitschip, möglichst StrongBox). Er ist nur
+  nach einer Prüfung nutzbar: Biometrie der Klasse „Strong“ und – Wunsch des Nutzers – ab
+  Android 11 auch die Bildschirmsperre (PIN/Muster/Passwort), bei jeder Benutzung.
+- Ein neu hinzugefügter Fingerabdruck macht den Keystore-Schlüssel ungültig; dann entfernt die
+  App das Fach, und es braucht einmal das Passwort.
+- Einrichten verlangt das Passwort. Der Geräteschlüssel geht nur in den Kern hinein
+  (`VaultDeviceEnable`/`VaultDeviceUnlock`), nie zurück, und nicht über die Oberfläche.
+  Fehlversuche zählen wie beim Passwort (Drosselung). Abschalten entfernt das Fach.
+- Grenze: Wer die Bildschirmsperre des Handys kennt, kann den Tresor öffnen – bewusst gewählt.
+
 ## Verzeichnis (`index`)
 
 `Nonce (12) ‖ AES-256-GCM(Tresorschlüssel, JSON)`, AAD `snap-vault-v1/index`. Enthält je Datei
