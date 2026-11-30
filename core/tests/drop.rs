@@ -145,8 +145,9 @@ async fn senden_annehmen_kontakt_und_kontaktmodus() {
         tokio::spawn(async move { svc.send(&peer.id, vec![f3]).await.unwrap() })
     };
     let ev = next_event(&mut b.events, |e| matches!(e, Event::DropOffer { .. })).await;
-    let Event::DropOffer { id, contact, code, .. } = ev else { unreachable!() };
+    let Event::DropOffer { id, contact, code, names, .. } = ev else { unreachable!() };
     assert_eq!(contact.as_deref(), Some("Anna"));
+    assert_eq!(names, vec!["noch.txt".to_string()], "Dateiname für Mitteilung und Popup");
     b.svc.respond(id, true, false).unwrap();
     let res = send.await.unwrap();
     assert!(res.ok);

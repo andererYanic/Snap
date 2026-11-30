@@ -11,14 +11,28 @@ import java.lang.ref.WeakReference
  * Snap-Drop-Angebot als Fenster über der gerade genutzten App bzw. dem Sperrbildschirm
  * (Einstellung „Anfragen als Popup zeigen“). Nur von der eigenen App startbar; die Antwort
  * geht wie bei der Mitteilung an [DropNotify.respond].
+ *
+ * Dateinamen erscheinen nur bei entsperrtem Gerät (auf dem Sperrbildschirm könnte sie jeder
+ * lesen); wird währenddessen entsperrt, ergänzt das Fenster sie.
  */
 class DropOfferActivity : Activity() {
   var offerId = -1L
     private set
   private var dialog: AlertDialog? = null
 
+  private val unlocked = object : android.content.BroadcastReceiver() {
+    override fun onReceive(c: android.content.Context, i: android.content.Intent) {
+      if (i.action == android.content.Intent.ACTION_USER_PRESENT) refresh()
+    }
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    // Nur vom System (nicht exportiert): keine fremde App kann das Fenster „entsperren“
+    androidx.core.content.ContextCompat.registerReceiver(
+      this, unlocked, android.content.IntentFilter(android.content.Intent.ACTION_USER_PRESENT),
+      androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,
+    )
     if (Build.VERSION.SDK_INT >= 27) {
       setShowWhenLocked(true)
       setTurnScreenOn(true)
@@ -44,9 +58,10 @@ class DropOfferActivity : Activity() {
     val name = intent.getStringExtra("name")?.take(64) ?: getString(R.string.drop_share)
     val text = intent.getStringExtra("text")?.take(600) ?: ""
     var answered = false
+    message = text
     dialog = AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
       .setTitle(getString(R.string.drop_popup_title, name))
-      .setMessage(text)
+      .setMessage(messageNow())
       .setPositiveButton(R.string.drop_accept) { _, _ ->
         answered = true
         DropNotify.respond(this, offerId, true)
@@ -64,7 +79,23 @@ class DropOfferActivity : Activity() {
     dialog?.show()
   }
 
+  private var message = ""
+
+  private fun locked(): Boolean =
+    (getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked
+
+  /** Text des Fensters: Dateinamen nur, wenn das Gerät entsperrt ist. */
+  private fun messageNow(): String {
+    val names = intent.getStringExtra("names")?.take(800).orEmpty()
+    return if (names.isNotEmpty() && !locked()) "$names\n\n$message" else message
+  }
+
+  private fun refresh() {
+    dialog?.setMessage(messageNow())
+  }
+
   override fun onDestroy() {
+    try { unregisterReceiver(unlocked) } catch (_: Throwable) {}
     if (DropNotify.popup?.get() === this) DropNotify.popup = null
     dialog?.setOnDismissListener(null)
     dialog?.dismiss()

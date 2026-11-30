@@ -149,6 +149,16 @@ object DropNotify {
     return what to full
   }
 
+  /** Bis zu drei Dateinamen untereinander, „und n weitere“ darunter; leer bei Text/Link. */
+  private fun fileNames(ctx: Context, ev: JSONObject, files: Int): String {
+    val arr = ev.optJSONArray("names") ?: return ""
+    val list = (0 until minOf(arr.length(), 3)).map { arr.optString(it).take(120) }.filter { it.isNotBlank() }
+    if (list.isEmpty()) return ""
+    val more = files - list.size
+    return (list + if (more > 0) listOf(ctx.resources.getQuantityString(R.plurals.drop_more, more, more)) else emptyList())
+      .joinToString("\n")
+  }
+
   private fun respondIntent(ctx: Context, id: Long, accept: Boolean): PendingIntent {
     val i = Intent(ctx, DropActionReceiver::class.java).putExtra("id", id).putExtra("accept", accept)
     return PendingIntent.getBroadcast(ctx, (id * 2 + if (accept) 1 else 0).toInt(), i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
@@ -163,6 +173,9 @@ object DropNotify {
     val total = ev.optLong("total")
     val code = ev.optString("code")
     val (what, text) = describe(ctx, files, total, contact, code)
+    // Dateinamen (bereinigt vom Kern): nur in der privaten Fassung bzw. im entsperrten Popup
+    val names = fileNames(ctx, ev, files)
+    val textWithNames = if (names.isEmpty()) text else "$names\n\n$text"
     val public = NotificationCompat.Builder(ctx, CH_OFFERS)
       .setSmallIcon(R.mipmap.ic_launcher)
       .setContentTitle(ctx.getString(R.string.drop_share))
@@ -172,7 +185,7 @@ object DropNotify {
       .setSmallIcon(R.mipmap.ic_launcher)
       .setContentTitle(name)
       .setContentText(what)
-      .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+      .setStyle(NotificationCompat.BigTextStyle().bigText(textWithNames))
       .setContentIntent(openApp(ctx))
       .setPublicVersion(public)
       .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -191,7 +204,8 @@ object DropNotify {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra("id", id)
             .putExtra("name", name)
-            .putExtra("text", text),
+            .putExtra("text", text)
+            .putExtra("names", names),
         )
       } catch (e: Throwable) {
         android.util.Log.w("SnapDrop", "Popup nicht möglich: ${e.message}")

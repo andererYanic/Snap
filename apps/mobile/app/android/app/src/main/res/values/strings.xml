@@ -37,4 +37,8 @@
     <string name="documents_summary">Eigene Geräte, Snap Drop</string>
     <string name="documents_devices">Eigene Geräte</string>
     <string name="documents_drop">Snap Drop empfangen</string>
+    <plurals name="drop_more">
+        <item quantity="one">und %d weitere</item>
+        <item quantity="other">und %d weitere</item>
+    </plurals>
 </resources>
