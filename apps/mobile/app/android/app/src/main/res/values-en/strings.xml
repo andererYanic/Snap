@@ -36,4 +36,8 @@
         <item quantity="one">and %d more</item>
         <item quantity="other">and %d more</item>
     </plurals>
+    <string name="drop_sending">Sending …</string>
+    <string name="drop_sent">Sent to %1$s.</string>
+    <string name="drop_send_failed">Sending to %1$s failed: %2$s</string>
+    <string name="drop_show">Show</string>
 </resources>

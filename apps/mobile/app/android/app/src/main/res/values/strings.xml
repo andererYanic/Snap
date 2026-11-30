@@ -41,4 +41,8 @@
         <item quantity="one">und %d weitere</item>
         <item quantity="other">und %d weitere</item>
     </plurals>
+    <string name="drop_sending">Sende …</string>
+    <string name="drop_sent">An %1$s gesendet.</string>
+    <string name="drop_send_failed">Senden an %1$s fehlgeschlagen: %2$s</string>
+    <string name="drop_show">Anzeigen</string>
 </resources>

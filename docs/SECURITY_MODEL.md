@@ -303,7 +303,8 @@ Stand: 2026-11-05 · Gilt für Daemon, CLI und Protokolle in diesem Repository.
   verändert, und Unbekanntes wird nicht an eine andere App weitergereicht. Die Dateiauswahl gibt
   nur angetippte Dateien heraus, jede vorher vom Kern geprüft, passend zur verlangten Art, als
   `content://` nur lesend und nur für diesen Aufruf; keine Dateien anderer Geräte. Gegen
-  Überlagerung (Tapjacking) ignoriert die Auswahl Berührungen unter fremden Fenstern.
+  Überlagerung (Tapjacking) ignoriert die Auswahl Berührungen unter fremden Fenstern. Das Extra
+  `OPEN_PATH` (Snap-Drop-Mitteilung „öffnen“) durchläuft dieselbe Prüfung wie `file://`.
 - **„Snap“ in der System-Dateiauswahl (entschieden 2026-11-28):** Ein `DocumentsProvider` zeigt
   in der Seitenleiste der System-Dateiauswahl die Dateien eigener Geräte (aus dem lokalen Katalog,
   gleiche Rechte wie in der App) und den Snap-Drop-Empfangsordner. Aufrufbar nur von der

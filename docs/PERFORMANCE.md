@@ -1003,3 +1003,15 @@ Rückmeldung des Nutzers: Beim Zoomen werden Dateien zu langsam scharf.
 - Ausschnitte liegen kurz im Cache (höchstens 40 Dateien, 10 Minuten).
 - Gemessen auf dem Gerät steht noch aus (der Emulator der CI misst keine Darstellung); die Angaben
   oben sind aus den Pixelmengen abgeleitet.
+
+## Review 60 – Snap Drop: Fortschritt in der Mitteilung, Senden im Hintergrund (2026-11-30)
+
+- Fortschritt für Sender und Empfänger: höchstens eine Mitteilungs-Aktualisierung je Sekunde und
+  Übertragung (der Kern meldet alle 250 ms), die letzte bei 100 % immer. Kein Ruckeln der
+  Oberfläche, da die Mitteilungen außerhalb des JS-Threads gebaut werden.
+- Der Sendedienst läuft nur während einer Sendung und beendet sich danach; keine Dauerlast.
+- **Standby:** Ohne Sperren schlief der Prozessor bei ausgeschaltetem Bildschirm ein und das WLAN
+  ging in den Stromsparmodus – Übertragungen stockten (Rückmeldung des Nutzers). Jetzt hält
+  `TransferLocks` beide nur während offener Angebote und laufender Übertragungen wach, je mit
+  Höchstdauer (3 bzw. 10 min, bei Fortschritt verlängert); danach sofort frei. Mehrverbrauch nur
+  für die Dauer der Übertragung.

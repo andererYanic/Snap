@@ -38,6 +38,12 @@ export default function App() {
   const [external, setExternal] = useState<{ kind: 'file' | 'dir'; path: string; n: number } | null>(null);
   const clearExternal = useCallback(() => setExternal(null), []);
   const externalN = useRef(0);
+  /** Datei bzw. Ordner in „Dateien“ öffnen (z. B. nach einem Empfang). */
+  const openInSnap = useCallback((kind: 'file' | 'dir', path: string) => {
+    setTab('files');
+    externalN.current += 1;
+    setExternal({ kind, path, n: externalN.current });
+  }, []);
   const [dropShare, setDropShare] = useState<{ paths: string[]; text: string | null } | null>(null);
   const setDropPaths = useCallback((paths: string[] | null) => setDropShare(paths ? { paths, text: null } : null), []);
   const [incoming, setIncoming] = useState<drop.IncomingOffer | null>(null);
@@ -209,7 +215,11 @@ export default function App() {
           } else if (ev.can_save_contact) {
             notifyAction(t('{files} von {name} gespeichert.', { files: count, name: ev.peer }), t('Als Kontakt speichern'), () => saveContact(ev.id));
           } else if (files.length === 1) {
-            notifyAction(t('{files} von {name} gespeichert.', { files: count, name: ev.peer }), t('Öffnen'), () => core.openFile(files[0]).catch(() => {}));
+            // In Snaps eigener Anzeige öffnen (nicht an eine andere App weiterreichen)
+            notifyAction(t('{files} von {name} gespeichert.', { files: count, name: ev.peer }), t('Öffnen'), () => openInSnap('file', files[0]));
+          } else if (files.length > 1) {
+            const dir = files[0].slice(0, files[0].lastIndexOf('/')) || '/';
+            notifyAction(t('{files} von {name} gespeichert.', { files: count, name: ev.peer }), t('Anzeigen'), () => openInSnap('dir', dir));
           } else {
             notify(t('{files} von {name} gespeichert.', { files: count, name: ev.peer }));
           }
