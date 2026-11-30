@@ -6,7 +6,7 @@
 // Unterschrift + kryptografische PAdES-Signatur, im Kern); beides wird Seiteninhalt und ist daher
 // überall sichtbar, auch gedruckt. Beim Öffnen werden vorhandene Signaturen geprüft.
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Dimensions, Image, Modal, PixelRatio, Pressable, StatusBar, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Alert, Dimensions, Image, Modal, PixelRatio, Pressable, StatusBar, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from './text';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, { cancelAnimation, runOnJS, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDecay } from 'react-native-reanimated';
@@ -46,30 +46,30 @@ export function renderStep(scale: number): number {
 const TILE_FROM = 2.05;
 
 /** Obere Kanten der Seiten (Inhaltskoordinaten bei Zoom 1) und Gesamthöhe. */
-export function layoutPages(ratios: number[]): { offsets: number[]; height: number } {
+export function layoutPages(ratios: number[], pageW = PAGE_W): { offsets: number[]; height: number } {
   const offsets: number[] = [];
   let y = PAD;
   for (const r of ratios) {
     offsets.push(y);
-    y += PAGE_W * r + GAP;
+    y += pageW * r + GAP;
   }
   return { offsets, height: y - GAP + PAD };
 }
 
-const PdfPage = memo(function PdfPage({ path, rev, index, ratio, scale }: { path: string; rev: number; index: number; ratio: number; scale: number }) {
+const PdfPage = memo(function PdfPage({ path, rev, index, ratio, scale, pageW = PAGE_W }: { path: string; rev: number; index: number; ratio: number; scale: number; pageW?: number }) {
   // Größe immer in Inhaltskoordinaten (Zoom 1); der Zoom ist eine Transformation darüber.
   const [uri, setUri] = useState<string | null>(null);
   const step = renderStep(scale);
   useEffect(() => {
     let alive = true;
-    const px = Math.min(4096, Math.round(PAGE_W * step * PixelRatio.get()));
+    const px = Math.min(4096, Math.round(pageW * step * PixelRatio.get()));
     // Altes (unschärferes) Bild bleibt stehen, bis das neue fertig ist
     core.pdfPage(path, index, px).then((f) => alive && f && setUri(`file://${f}`)).catch(() => {});
     return () => {
       alive = false;
     };
-  }, [path, rev, index, step]);
-  const w = PAGE_W;
+  }, [path, rev, index, step, pageW]);
+  const w = pageW;
   return (
     <View style={[styles.page, { width: w, height: w * ratio }]} accessibilityLabel={t('Seite {n}', { n: index + 1 })}>
       {uri ? <Image source={{ uri }} style={styles.fill} fadeDuration={0} /> : <ActivityIndicator style={styles.fill} color="#8a8f9c" />}
@@ -196,7 +196,11 @@ export default function PdfViewer({ path, name, onClose, notify, onChanged, init
   const zs = useSharedValue(1);
   const tx = useSharedValue(0);
   const ty = useSharedValue(0);
-  const vw = useSharedValue(W);
+  // Fensterbreite (folgt dem Drehen); Seiten höchstens 900 breit und mittig
+  const { width: winW } = useWindowDimensions();
+  const pageW = Math.min(winW - 2 * PAD, 900);
+  const pageLeft = (winW - pageW) / 2;
+  const vw = useSharedValue(winW);
   const vh = useSharedValue(600);
   const contentH = useSharedValue(1);
   const offsetsSV = useSharedValue<number[]>([PAD]);
@@ -214,11 +218,21 @@ export default function PdfViewer({ path, name, onClose, notify, onChanged, init
   }, [doc, rev]);
 
   const ok = info && info !== 'error' ? info : null;
-  const lay = useMemo(() => (ok ? layoutPages(ok.ratios) : { offsets: [PAD], height: 1 }), [ok]);
+  const lay = useMemo(() => (ok ? layoutPages(ok.ratios, pageW) : { offsets: [PAD], height: 1 }), [ok, pageW]);
   useEffect(() => {
     offsetsSV.value = lay.offsets;
     contentH.value = lay.height;
   }, [lay, offsetsSV, contentH]);
+  // Gedreht: ohne Zoom, aktuelle Seite oben (Seitenmaße haben sich geändert)
+  const pageRef = useRef(0);
+  pageRef.current = page;
+  useEffect(() => {
+    zs.value = 1;
+    tx.value = 0;
+    ty.value = -((lay.offsets[pageRef.current] ?? PAD) - PAD);
+    setScale(1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [winW]);
   // Neues Dokument: oben, ohne Zoom
   useEffect(() => {
     zs.value = 1;
@@ -260,7 +274,7 @@ export default function PdfViewer({ path, name, onClose, notify, onChanged, init
     }
     const keep: number[] = [];
     for (let i = shown[0]; i <= shown[1] && i < ok.pages; i++) {
-      const box = { x: PAD, y: lay.offsets[i], w: PAGE_W, h: PAGE_W * ok.ratios[i] };
+      const box = { x: pageLeft, y: lay.offsets[i], w: pageW, h: pageW * ok.ratios[i] };
       const v = visibleRegion(sc, x, y, box, vw.value, vh.value);
       if (!v) {
         continue;
@@ -268,7 +282,7 @@ export default function PdfViewer({ path, name, onClose, notify, onChanged, init
       keep.push(i);
       core.pdfRegion(doc, i, v.rel, v.px).then((f) => {
         if (f && n === tileReq.current) {
-          setTiles((cur) => ({ ...cur, [i]: { uri: `file://${f}`, c: { x: v.content.x - PAD, y: v.content.y - lay.offsets[i], w: v.content.w, h: v.content.h } } }));
+          setTiles((cur) => ({ ...cur, [i]: { uri: `file://${f}`, c: { x: v.content.x - pageLeft, y: v.content.y - lay.offsets[i], w: v.content.w, h: v.content.h } } }));
         }
       }).catch(() => {});
     }
@@ -300,7 +314,7 @@ export default function PdfViewer({ path, name, onClose, notify, onChanged, init
     })
     .onEnd(() => {
       const st = pz.value;
-      const to = settleTarget(zs.value, tx.value, ty.value, st.fx, st.fy, MIN_ZOOM, MAX_ZOOM, vw.value, vh.value, 0, 0, W, contentH.value, true);
+      const to = settleTarget(zs.value, tx.value, ty.value, st.fx, st.fy, MIN_ZOOM, MAX_ZOOM, vw.value, vh.value, 0, 0, winW, contentH.value, true);
       zs.value = settle(to.s);
       tx.value = settle(to.x);
       ty.value = settle(to.y);
@@ -325,7 +339,7 @@ export default function PdfViewer({ path, name, onClose, notify, onChanged, init
         return;
       }
       const sc = zs.value;
-      const [x0, x1] = range(sc, vw.value, 0, W);
+      const [x0, x1] = range(sc, vw.value, 0, winW);
       const [y0, y1] = range(sc, vh.value, 0, contentH.value, true);
       tx.value = rubber(start0.value.x + e.translationX, x0, x1);
       ty.value = rubber(start0.value.y + e.translationY, y0, y1);
@@ -335,7 +349,7 @@ export default function PdfViewer({ path, name, onClose, notify, onChanged, init
         return; // nach einem Zoom kein Schwung
       }
       const sc = zs.value;
-      const [x0, x1] = range(sc, vw.value, 0, W);
+      const [x0, x1] = range(sc, vw.value, 0, winW);
       const [y0, y1] = range(sc, vh.value, 0, contentH.value, true);
       tx.value = withDecay({ velocity: e.velocityX, clamp: [x0, x1], rubberBandEffect: true });
       ty.value = withDecay({ velocity: e.velocityY, clamp: [y0, y1], rubberBandEffect: true });
@@ -348,7 +362,7 @@ export default function PdfViewer({ path, name, onClose, notify, onChanged, init
       const target = sc > 1.2 ? 1 : 2.5;
       const px = (e.x - tx.value) / sc;
       const py = (e.y - ty.value) / sc;
-      const to = settleTarget(target, e.x - px * target, e.y - py * target, e.x, e.y, MIN_ZOOM, MAX_ZOOM, vw.value, vh.value, 0, 0, W, contentH.value, true);
+      const to = settleTarget(target, e.x - px * target, e.y - py * target, e.x, e.y, MIN_ZOOM, MAX_ZOOM, vw.value, vh.value, 0, 0, winW, contentH.value, true);
       zs.value = settle(to.s);
       tx.value = settle(to.x);
       ty.value = settle(to.y);
@@ -359,7 +373,6 @@ export default function PdfViewer({ path, name, onClose, notify, onChanged, init
     transform: [{ translateX: tx.value }, { translateY: ty.value }, { scale: zs.value }],
   }));
 
-  const pageW = PAGE_W;
   const summary = useMemo(() => signatureSummary(sigs), [sigs]);
 
   /** Markierte Textzeilen (Rechtecke) als Marker-Striche übernehmen. */
@@ -558,7 +571,7 @@ export default function PdfViewer({ path, name, onClose, notify, onChanged, init
               }}
               accessibilityHint={t('Mit zwei Fingern zoomen, doppelt tippen für 250 %')}
             >
-              <Animated.View style={[styles.content, { height: lay.height }, contentStyle]}>
+              <Animated.View style={[styles.content, { height: lay.height, width: winW }, contentStyle]}>
                 {Array.from({ length: info.pages }, (_, i) => i)
                   .filter((i) => i >= shown[0] - 1 && i <= shown[1] + 1)
                   .map((i) => {
@@ -566,8 +579,8 @@ export default function PdfViewer({ path, name, onClose, notify, onChanged, init
                     const pageMarks = marks.filter((mk) => mk.page === i);
                     const groups = Array.from(new Set(pageMarks.map((mk) => `${mk.color}|${mk.width ?? MARKER_WIDTH}`)));
                     return (
-                      <View key={`${doc}|${i}`} style={[styles.pageSlot, { top: lay.offsets[i], width: pageW, height: h }]}>
-                        <PdfPage path={doc} rev={rev} index={i} ratio={info.ratios[i]} scale={i >= shown[0] && i <= shown[1] ? scale : 1} />
+                      <View key={`${doc}|${i}`} style={[styles.pageSlot, { top: lay.offsets[i], left: pageLeft, width: pageW, height: h }]}>
+                        <PdfPage path={doc} rev={rev} index={i} ratio={info.ratios[i]} scale={i >= shown[0] && i <= shown[1] ? scale : 1} pageW={pageW} />
                         {tiles[i] && (
                           <Image
                             source={{ uri: tiles[i].uri }}

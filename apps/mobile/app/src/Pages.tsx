@@ -10,6 +10,9 @@ import type { Theme } from './theme';
 import { BottomSheet, Glyph, SectionLabel, themed } from './ui';
 import { Icon, type IconName } from './Icon';
 import { confirmEmptyTrash, confirmPurge, trashList, trashSize, type TrashEntry } from './trash';
+import { getPlayer, setPlayer, type MediaKind } from './players';
+import { DEFAULT_ORDER, getHomeOrder, setHomeOrder, type HomeSection } from './homeOrder';
+import { SortableList } from './Sortable';
 
 export interface Device {
   node_id: string;
@@ -589,7 +592,82 @@ export function General({ theme, notify, material, setMaterial, materialAvailabl
           </View>
         </View>
       </View>
+
+      <SectionLabel theme={theme} style={s.label}>{t('Abspielen')}</SectionLabel>
+      <View style={s.group}>
+        <PlayerChoice kind="video" theme={theme} />
+        <View style={s.sep} />
+        <PlayerChoice kind="audio" theme={theme} />
+      </View>
+
+      <SectionLabel theme={theme} style={s.label}>{t('Startseite anordnen')}</SectionLabel>
+      <Text style={[s.muted, s.sortHint]}>{t('Griff rechts gedrückt halten und ziehen.')}</Text>
+      <HomeOrderList theme={theme} />
     </ScrollView>
+  );
+}
+
+/** „Videos/Musik abspielen mit“: Snap oder eine installierte App wie VLC. */
+function PlayerChoice({ kind, theme }: { kind: MediaKind; theme: Theme }) {
+  const s = styles(theme);
+  const [pkg, setPkg] = useState<string | null>(null);
+  const [apps, setApps] = useState<{ package: string; label: string }[]>([]);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    getPlayer(kind).then(setPkg).catch(() => {});
+    core.mediaApps(kind).then(setApps).catch(() => {});
+  }, [kind]);
+  const current = pkg ? apps.find((a) => a.package === pkg)?.label ?? pkg : 'Snap';
+  const choose = (p: string | null) => {
+    setPlayer(kind, p);
+    setPkg(p);
+  };
+  return (
+    <>
+      <Pressable style={s.row} onPress={() => setOpen(true)} accessibilityRole="button" android_ripple={{ color: theme.accentSoft as string }}>
+        <Icon name={kind === 'video' ? 'video' : 'music'} size={22} color={theme.text2 as string} />
+        <View style={s.grow}>
+          <Text style={s.text}>{kind === 'video' ? t('Videos abspielen mit') : t('Musik abspielen mit')}</Text>
+          <Text style={s.muted}>{current}</Text>
+        </View>
+        <Icon name="chevron" size={18} color={theme.text3 as string} />
+      </Pressable>
+      <BottomSheet
+        visible={open}
+        theme={theme}
+        title={kind === 'video' ? t('Videos abspielen mit') : t('Musik abspielen mit')}
+        onClose={() => setOpen(false)}
+        actions={[
+          { icon: 'play', label: t('Snap (eingebaut)'), onPress: () => choose(null) },
+          ...apps.map((a) => ({ icon: 'open' as const, label: a.label, onPress: () => choose(a.package) })),
+        ]}
+      />
+    </>
+  );
+}
+
+/** Bereiche der Startseite per Drag & Drop anordnen. */
+function HomeOrderList({ theme }: { theme: Theme }) {
+  const [order, setOrder] = useState<HomeSection[]>(DEFAULT_ORDER);
+  useEffect(() => {
+    getHomeOrder().then(setOrder).catch(() => {});
+  }, []);
+  const label: Record<HomeSection, { label: string; icon: IconName }> = {
+    storage: { label: t('Speicher und Geräte'), icon: 'drive' },
+    favorites: { label: t('Favoriten'), icon: 'star' },
+    folders: { label: t('Standardordner'), icon: 'folder' },
+    recent: { label: t('Zuletzt geöffnet'), icon: 'clock' },
+  };
+  return (
+    <SortableList
+      theme={theme}
+      items={order.map((k) => ({ key: k, ...label[k] }))}
+      onChange={(keys) => {
+        const o = keys as HomeSection[];
+        setOrder(o);
+        setHomeOrder(o);
+      }}
+    />
   );
 }
 
@@ -597,6 +675,7 @@ const styles = themed((th: Theme) =>
   StyleSheet.create({
     page: { paddingHorizontal: 16, paddingBottom: 40 },
     label: { marginTop: 20, marginBottom: 10, marginLeft: 4 },
+    sortHint: { marginTop: -4, marginBottom: 10, marginLeft: 4 },
     group: { borderRadius: 12, backgroundColor: th.surface, overflow: 'hidden' },
     firstGroup: { marginTop: 8 },
     trashHead: { flexDirection: 'row', alignItems: 'center', marginTop: 8, marginBottom: 8, paddingLeft: 4, gap: 8 },

@@ -598,9 +598,10 @@ async fn text_und_links_teilen() {
         })
     };
     let ev = next_event(&mut b.events, |e| matches!(e, Event::DropOffer { .. })).await;
-    let Event::DropOffer { id, files, kinds, .. } = ev else { unreachable!() };
+    let Event::DropOffer { id, files, kinds, link, .. } = ev else { unreachable!() };
     assert_eq!(files, 0);
     assert_eq!(kinds, vec!["link".to_string()]);
+    assert_eq!(link.as_deref(), Some("https://example.org/rezept"), "Link für „Öffnen“ im Popup");
     let offer = b.svc.pending_offers().into_iter().find(|o| o.id == id).unwrap();
     assert_eq!(offer.link.as_deref(), Some("https://example.org/rezept"));
     b.svc.respond(id, true, false).unwrap();

@@ -162,6 +162,10 @@ pub enum Event {
         /// Steuer- oder Richtungszeichen). Für Mitteilung und Popup; nur entsperrt anzeigen.
         #[serde(default)]
         names: Vec<String>,
+        /// Geteilter Link (nur http/https, vom Kern geprüft), damit Popup und App ihn direkt
+        /// öffnen können; nur entsperrt anzeigen.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        link: Option<String>,
     },
     /// Ein Angebot ist ohne Antwort weggefallen (`cancelled`, `timeout`).
     DropOfferClosed {

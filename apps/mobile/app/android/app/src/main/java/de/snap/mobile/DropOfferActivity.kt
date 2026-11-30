@@ -70,16 +70,50 @@ class DropOfferActivity : Activity() {
         answered = true
         DropNotify.respond(this, offerId, false)
       }
+      .apply {
+        // Link: annehmen und sofort im Browser öffnen (gesperrt: erst entsperren)
+        val link = intent.getStringExtra("link")
+        if (link != null) setNeutralButton(R.string.drop_open) { _, _ ->
+          answered = true
+          DropNotify.respond(this@DropOfferActivity, offerId, true)
+          openLink(link)
+        }
+      }
       .setOnDismissListener {
         // Wegtippen heißt: später entscheiden (die Mitteilung bleibt)
         if (!answered) android.util.Log.i("SnapDrop", "Popup ohne Antwort geschlossen")
-        finish()
+        // Beim Entsperren für einen Link bleibt die Aktivität bis zum Ergebnis offen
+        if (!unlocking) finish()
       }
       .create()
     dialog?.show()
   }
 
   private var message = ""
+  private var unlocking = false
+
+  /** Link öffnen (nur http/https); bei gesperrtem Gerät erst entsperren lassen. */
+  private fun openLink(link: String) {
+    val u = android.net.Uri.parse(link)
+    if ((u.scheme != "https" && u.scheme != "http") || u.host.isNullOrEmpty()) return
+    val view = android.content.Intent(android.content.Intent.ACTION_VIEW, u)
+      .addCategory(android.content.Intent.CATEGORY_BROWSABLE)
+      .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    val km = getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager
+    if (km.isKeyguardLocked && Build.VERSION.SDK_INT >= 26) {
+      unlocking = true
+      km.requestDismissKeyguard(this, object : android.app.KeyguardManager.KeyguardDismissCallback() {
+        override fun onDismissSucceeded() {
+          try { startActivity(view) } catch (_: Throwable) {}
+          finish()
+        }
+        override fun onDismissCancelled() = finish()
+        override fun onDismissError() = finish()
+      })
+    } else {
+      try { startActivity(view) } catch (_: Throwable) {}
+    }
+  }
 
   private fun locked(): Boolean =
     (getSystemService(KEYGUARD_SERVICE) as android.app.KeyguardManager).isKeyguardLocked

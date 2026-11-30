@@ -2172,3 +2172,76 @@ test('Snap Drop empfangen: „Öffnen“ zeigt die Datei in Snap, „Anzeigen“
     NativeModules.SnapCore.pdfInfo = hadPdf;
   }
 });
+
+test('Startseite anordnen: Reihenfolge bereinigt, Verschieben, Einstellung wirkt sofort', async () => {
+  const { normalize, DEFAULT_ORDER, setHomeOrder, onHomeOrder } = require('../src/homeOrder');
+  const { moveItem } = require('../src/Sortable');
+  expect(DEFAULT_ORDER).toEqual(['storage', 'favorites', 'folders', 'recent']); // Zuletzt unter den Ordnern
+  expect(normalize(['recent', 'storage', 'x', 'recent'])).toEqual(['recent', 'storage', 'favorites', 'folders']);
+  expect(normalize('kaputt')).toEqual(DEFAULT_ORDER);
+  expect(moveItem(['a', 'b', 'c', 'd'], 0, 2)).toEqual(['b', 'c', 'a', 'd']);
+  expect(moveItem(['a', 'b', 'c', 'd'], 3, 0)).toEqual(['d', 'a', 'b', 'c']);
+  const seen: string[][] = [];
+  const off = onHomeOrder((o: string[]) => seen.push(o));
+  setHomeOrder(['recent', 'storage']);
+  off();
+  expect(seen[0]).toEqual(['recent', 'storage', 'favorites', 'folders']);
+  expect(NativeModules.SnapCore.setPref).toHaveBeenCalledWith('homeOrder', JSON.stringify(seen[0]));
+});
+
+test('Player-Wahl: gewählte App (z. B. VLC) spielt, fehlt sie, spielt wieder Snap', async () => {
+  const players = require('../src/players');
+  const prefs: Record<string, string> = { 'player.video': 'org.videolan.vlc' };
+  const origGet = NativeModules.SnapCore.getPref;
+  const origSet = NativeModules.SnapCore.setPref;
+  NativeModules.SnapCore.getPref = jest.fn(async (k: string) => prefs[k] ?? null);
+  NativeModules.SnapCore.setPref = jest.fn((k: string, v: string) => { prefs[k] = v; });
+  NativeModules.SnapCore.openFileWith = jest.fn(async () => true);
+  try {
+    expect(await players.openWithChosen('/storage/emulated/0/Movies/a.mp4', 'a.mp4')).toBe(true);
+    expect(NativeModules.SnapCore.openFileWith).toHaveBeenCalledWith('/storage/emulated/0/Movies/a.mp4', 'org.videolan.vlc');
+    expect(await players.openWithChosen('/storage/emulated/0/Music/b.mp3', 'b.mp3')).toBe(false); // Musik: Snap
+    expect(await players.openWithChosen('/storage/emulated/0/a.pdf', 'a.pdf')).toBe(false); // keine Medien
+    NativeModules.SnapCore.openFileWith = jest.fn(async () => { throw new Error('weg'); });
+    expect(await players.openWithChosen('/storage/emulated/0/Movies/a.mp4', 'a.mp4')).toBe(false);
+    expect(prefs['player.video']).toBe(''); // Wahl zurückgesetzt
+  } finally {
+    NativeModules.SnapCore.getPref = origGet;
+    NativeModules.SnapCore.setPref = origSet;
+    delete NativeModules.SnapCore.openFileWith;
+  }
+});
+
+test('Weiterspielen: übergebene Wiedergabe zeigt die Leiste, Schließen beendet sie', async () => {
+  const { NowPlayingBar, handOff, stopPlaying } = require('../src/nowPlaying');
+  const { snapTheme } = require('../src/theme');
+  // Ein früherer Test hat eine Anzeige mit laufender Musik geschlossen (Übergabe) – beenden
+  await act(async () => { stopPlaying(); });
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = mount(<NowPlayingBar theme={snapTheme(false)} />); });
+  expect(allText(r)).toBe('');
+  await act(async () => { handOff({ uri: 'file:///storage/emulated/0/Music/lied.mp3', name: 'lied.mp3', position: 42 }); });
+  expect(allText(r)).toContain('lied');
+  const video = r.root.find((n) => n.props.showNotificationControls === true);
+  expect(video.props.playInBackground).toBe(true);
+  await act(async () => { byLabel(r, 'Wiedergabe beenden').props.onPress(); });
+  expect(allText(r)).toBe('');
+  stopPlaying();
+});
+
+test('Snap Drop: Link-Angebot lässt sich mit „Öffnen“ direkt öffnen', async () => {
+  const { OfferSheet } = require('../src/Drop');
+  const { snapTheme } = require('../src/theme');
+  NativeModules.SnapCore.openLink = NativeModules.SnapCore.openLink ?? jest.fn(async () => true);
+  NativeModules.SnapCore.openLink.mockClear?.();
+  calls.length = 0;
+  const offer = { id: 31, name: 'Anna', contact: 'Anna', code: '1234', files: [], total: 0, preview: false, expires_at: 0, text: 'https://example.org/x', link: 'https://example.org/x' };
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = mount(<OfferSheet offer={offer} theme={snapTheme(false)} onDone={() => {}} />); });
+  await flush();
+  expect(allText(r)).toContain('Nur kopieren');
+  await act(async () => { pressable(r, 'Öffnen').props.onPress(); });
+  await flush();
+  expect(NativeModules.SnapCore.openLink).toHaveBeenCalledWith('https://example.org/x');
+  expect(calls).toContainEqual(expect.objectContaining({ DropRespond: expect.objectContaining({ id: 31, accept: true }) }));
+});
