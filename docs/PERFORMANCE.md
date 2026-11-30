@@ -1010,3 +1010,8 @@ Rückmeldung des Nutzers: Beim Zoomen werden Dateien zu langsam scharf.
   Übertragung (der Kern meldet alle 250 ms), die letzte bei 100 % immer. Kein Ruckeln der
   Oberfläche, da die Mitteilungen außerhalb des JS-Threads gebaut werden.
 - Der Sendedienst läuft nur während einer Sendung und beendet sich danach; keine Dauerlast.
+- **Standby:** Ohne Sperren schlief der Prozessor bei ausgeschaltetem Bildschirm ein und das WLAN
+  ging in den Stromsparmodus – Übertragungen stockten (Rückmeldung des Nutzers). Jetzt hält
+  `TransferLocks` beide nur während offener Angebote und laufender Übertragungen wach, je mit
+  Höchstdauer (3 bzw. 10 min, bei Fortschritt verlängert); danach sofort frei. Mehrverbrauch nur
+  für die Dauer der Übertragung.

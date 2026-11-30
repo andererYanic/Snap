@@ -116,9 +116,12 @@ object DropNotify {
         val contact = ev.optString("contact").takeIf { it.isNotEmpty() && it != "null" }
         val name = contact ?: ev.optString("name")
         names[id] = name
+        // Während der Mensch entscheidet, Verbindung auch im Standby halten
+        TransferLocks.offer(ctx, id)
         if (!MainActivity.visible) showOffer(ctx, id, name, contact != null, ev)
       }
       "DropOfferClosed" -> {
+        TransferLocks.release(id)
         cancel(ctx, noteId(id))
         closePopup(id)
       }
@@ -126,6 +129,8 @@ object DropNotify {
       "DropProgress" -> {
         val incoming = ev.optBoolean("incoming")
         if (!incoming && sending.add(id)) DropSendService.start(ctx)
+        // Prozessor und WLAN wach halten, auch bei ausgeschaltetem Bildschirm
+        TransferLocks.transfer(ctx, id)
         val now = System.currentTimeMillis()
         val done = ev.optLong("done_bytes")
         val total = ev.optLong("total_bytes")
@@ -136,6 +141,7 @@ object DropNotify {
       }
       "DropFinished" -> {
         lastProgress.remove(id)
+        TransferLocks.release(id)
         if (ev.optBoolean("incoming")) {
           cancel(ctx, noteId(id))
           closePopup(id)

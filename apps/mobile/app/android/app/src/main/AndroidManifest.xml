@@ -31,6 +31,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Snap Drop: Prozessor und WLAN wach halten, solange eine Übertragung läuft (Standby) -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Nur auf Wunsch: Snap-Drop-Anfragen als Popup über anderen Apps -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29" />

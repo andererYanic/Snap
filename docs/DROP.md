@@ -166,6 +166,10 @@ Nähe sind.
 - **Senden im Hintergrund:** Solange gesendet wird, läuft ein kurzer Vordergrund-Dienst
   (`DropSendService`, Typ `connectedDevice`) mit dieser Mitteilung – Android hält Snap dann nicht
   an, wenn man die App verlässt. Nach der letzten Sendung beendet er sich.
+- **Standby:** Solange ein Angebot offen ist (höchstens 3 min) oder eine Übertragung läuft
+  (10 min, bei jedem Fortschritt verlängert), hält Snap Prozessor (`PARTIAL_WAKE_LOCK`) und WLAN
+  (`WifiLock`) wach – sonst stockt die Übertragung bei ausgeschaltetem Bildschirm. Danach sofort
+  frei.
 - **Nach dem Empfang:** Antippen öffnet eine Datei in Snaps eigener Anzeige, mehrere als Ordner.
   Der Pfad läuft über dieselbe Prüfung wie „Öffnen mit Snap“ (nur gemeinsamer Speicher, nie Snaps
   eigene Ordner) – auch wenn eine fremde App die Haupt-Aktivität mit diesem Extra startet.
