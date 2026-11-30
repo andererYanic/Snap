@@ -56,6 +56,11 @@ export const vaultBioState = (): Promise<{ available: boolean; configured: boole
 export const vaultBioEnable = (password: string, title: string): Promise<boolean> => native().vaultBioEnable(password, title);
 export const vaultBioUnlock = (title: string): Promise<boolean> => native().vaultBioUnlock(title);
 export const vaultBioDisable = (): Promise<boolean> => native().vaultBioDisable?.() ?? Promise.resolve(true);
+/** Installierte Player für Videos bzw. Musik (ohne Snap), z. B. VLC. */
+export const mediaApps = (kind: 'video' | 'audio'): Promise<{ package: string; label: string }[]> =>
+  native().mediaApps?.(kind) ?? Promise.resolve([]);
+/** Datei mit einer bestimmten App öffnen (gewählter Player). */
+export const openFileWith = (path: string, pkg: string): Promise<boolean> => native().openFileWith(path, pkg);
 
 /** „Öffnen mit Snap“ bzw. „Ordner öffnen“ aus einer anderen App (einmalig abholen). */
 export interface ExternalOpen { kind: 'file' | 'dir' | 'unsupported'; path: string | null }

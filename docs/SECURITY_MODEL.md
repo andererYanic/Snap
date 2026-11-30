@@ -319,6 +319,11 @@ Stand: 2026-11-05 · Gilt für Daemon, CLI und Protokolle in diesem Repository.
   bei neuem Fingerabdruck). Der Schlüssel geht nur in den Kern, nie zurück und nicht über die
   Oberfläche; Fehlversuche gedrosselt (`docs/VAULT_FORMAT.md`). `androidx.biometric` (AndroidX,
   ohne Google-Dienste).
+- **Medien (2026-11-30):** Hintergrund-Wiedergabe über den nicht exportierten
+  `VideoPlaybackService` (Media3); gesteuert wird über die Medien-Sitzung der Mitteilung. Ein
+  gewählter Player bekommt die Datei nur lesend als `content://` (Paketname geprüft, nie Snap
+  selbst). Links aus Snap Drop öffnen nur nach Antippen, nur `http(s)` (Kern und App prüfen),
+  auf dem Sperrbildschirm erst nach dem Entsperren.
 - Keine Google-Dienste und keine Tracker. Verteilung als signierte APK über GitHub.
 
 ## PDF-Signaturen und Textmarker (entschieden 2026-11-09)

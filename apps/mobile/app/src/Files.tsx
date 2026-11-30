@@ -4,8 +4,8 @@
 // - Markieren: lang halten – und ohne Loslassen über weitere Dateien wischen. Beim Loslassen
 //   erscheint das Menü dort, wo der Finger zuerst lag (wie bei iOS).
 // - Bilder und Videos öffnen in der eingebauten Anzeige, alles andere mit der passenden App.
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, BackHandler, Dimensions, FlatList, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, BackHandler, Dimensions, FlatList, Modal, Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text, TextInput } from './text';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS } from 'react-native-reanimated';
@@ -27,6 +27,8 @@ import StoragePage from './Storage';
 import SvgViewer, { isSvg } from './SvgViewer';
 import { planRename, renameProblem, type RenameMode } from './rename';
 import * as places from './places';
+import { openWithChosen } from './players';
+import { DEFAULT_ORDER, getHomeOrder, onHomeOrder, type HomeSection } from './homeOrder';
 import Viewer, { type MediaItem } from './Viewer';
 import { fadeIn, LONG_PRESS, m, pageIn, popIn, popOut, toastIn } from './motion';
 
@@ -159,6 +161,12 @@ export default function Files({ theme, root, notify, selectionChanged, bottomSlo
   // Favoriten und zuletzt geöffnete Dateien (lokal)
   const [favs, setFavs] = useState<places.Place[]>([]);
   const [recents, setRecents] = useState<places.Place[]>([]);
+  // Reihenfolge der Startseite (Einstellungen › Allgemein › Startseite anordnen)
+  const [homeOrder, setHomeOrderState] = useState<HomeSection[]>(DEFAULT_ORDER);
+  useEffect(() => {
+    getHomeOrder().then(setHomeOrderState).catch(() => {});
+    return onHomeOrder(setHomeOrderState);
+  }, []);
   const loadPlaces = useCallback(() => {
     places.favorites().then(setFavs).catch(() => {});
     places.recent().then(setRecents).catch(() => {});
@@ -171,8 +179,9 @@ export default function Files({ theme, root, notify, selectionChanged, bottomSlo
   const listH = useRef(0);
   const searchGen = useRef(0);
   const s = styles(theme);
-  const cols = 3;
-  const W = Dimensions.get('window').width;
+  // Folgt dem Drehen: im Querformat mehr Spalten
+  const { width: W } = useWindowDimensions();
+  const cols = W > 700 ? 5 : 3;
   const tile = Math.floor((W - 32 - (cols - 1) * 8) / cols);
   const tileH = tile + 40;
 
@@ -352,9 +361,14 @@ export default function Files({ theme, root, notify, selectionChanged, bottomSlo
       // PDFs zeigt die App selbst (Android zeichnet die Seiten)
       setPdf({ path: e.path, name: e.name });
     } else if (isMedia(e.name) || isAudio(e.name)) {
-      // Alle Dateien des Ordners bzw. der Treffer: Wischen führt zur nächsten/vorigen Datei
+      // Videos/Musik: gewählter Player (z. B. VLC), sonst Snap
       const files = shown.filter((x) => x.kind === 'File');
-      setViewer({ items: files, start: Math.max(0, files.findIndex((x) => x.path === e.path)) });
+      openWithChosen(e.path, e.name).then((other) => {
+        if (!other) {
+          // Alle Dateien des Ordners bzw. der Treffer: Wischen führt zur nächsten/vorigen Datei
+          setViewer({ items: files, start: Math.max(0, files.findIndex((x) => x.path === e.path)) });
+        }
+      });
     } else if (isApk(e.name)) {
       setApk({ path: e.path, name: e.name, size: e.size ?? 0 });
     } else if (isArchiveListable(e.name)) {
@@ -367,6 +381,9 @@ export default function Files({ theme, root, notify, selectionChanged, bottomSlo
   /** Datei (z. B. von einem anderen Gerät heruntergeladen) mit den eingebauten Anzeigen öffnen.
    *  `outside`: kam aus einer anderen App – nie an eine andere App zurückreichen. */
   const openPath = (path: string, name: string, outside = false) => {
+    if (path.startsWith('/')) {
+      places.noteOpened({ path, name, dir: false }).catch(() => {});
+    }
     if (isSvg(name)) {
       setSvg({ path, name });
     } else if (isText(name)) {
@@ -374,7 +391,7 @@ export default function Files({ theme, root, notify, selectionChanged, bottomSlo
     } else if (/\.pdf$/i.test(name)) {
       setPdf({ path, name });
     } else if (isMedia(name) || isAudio(name)) {
-      setViewer({ items: [{ path, name }], start: 0 });
+      openWithChosen(path, name).then((other) => !other && setViewer({ items: [{ path, name }], start: 0 }));
     } else if (isApk(name)) {
       setApk({ path, name, size: 0 });
     } else if (isArchiveListable(name)) {
@@ -682,9 +699,10 @@ export default function Files({ theme, root, notify, selectionChanged, bottomSlo
   // Buchstaben wechselt nur der Inhalt darunter – die Tastatur bleibt offen.
   const onLanding = path === null && !hits;
   const used = storage ? storage.total - storage.free : 0;
-  const landingBody = !onLanding ? null : (
-      <Animated.View entering={m(dir === 'back' ? pageIn('back') : fadeIn)} style={s.fill}>
-        <ScrollView contentContainerStyle={s.landing} keyboardShouldPersistTaps="handled">
+  // Bereiche der Startseite; Reihenfolge in den Einstellungen per Drag & Drop wählbar
+  const homeSections: Record<HomeSection, React.ReactNode> = {
+    storage: (
+        <>
           <SectionLabel theme={theme} style={s.section}>{t('Speicher')}</SectionLabel>
           <View style={s.group}>
             <Tap theme={theme} onPress={() => go(root, 'forward')} style={s.placeRow} label={t('Interner Speicher')}>
@@ -743,6 +761,10 @@ export default function Files({ theme, root, notify, selectionChanged, bottomSlo
               );
             })}
           </View>
+        </>
+    ),
+    favorites: (
+        <>
           {favs.length > 0 && (
             <>
               <SectionLabel theme={theme} style={s.section}>{t('Favoriten')}</SectionLabel>
@@ -765,6 +787,10 @@ export default function Files({ theme, root, notify, selectionChanged, bottomSlo
               </View>
             </>
           )}
+        </>
+    ),
+    recent: (
+        <>
           {recents.length > 0 && (
             <>
               <SectionLabel theme={theme} style={s.section}>{t('Zuletzt geöffnet')}</SectionLabel>
@@ -784,6 +810,10 @@ export default function Files({ theme, root, notify, selectionChanged, bottomSlo
               </View>
             </>
           )}
+        </>
+    ),
+    folders: (
+        <>
           {folders.length > 0 && <SectionLabel theme={theme} style={s.section}>{t('Standardordner')}</SectionLabel>}
           <View style={s.folderGrid}>
             {folders.map(([d, label]) => (
@@ -795,6 +825,13 @@ export default function Files({ theme, root, notify, selectionChanged, bottomSlo
               </View>
             ))}
           </View>
+        </>
+    ),
+  };
+  const landingBody = !onLanding ? null : (
+      <Animated.View entering={m(dir === 'back' ? pageIn('back') : fadeIn)} style={s.fill}>
+        <ScrollView contentContainerStyle={s.landing} keyboardShouldPersistTaps="handled">
+          {homeOrder.map((k) => <Fragment key={k}>{homeSections[k]}</Fragment>)}
         </ScrollView>
       </Animated.View>
   );

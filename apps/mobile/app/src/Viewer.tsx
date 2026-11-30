@@ -7,7 +7,7 @@
 //   erscheinen als Karte mit „Öffnen mit …“.
 // - Nach unten wischen schließt; Videos laufen über Media3/ExoPlayer (lokal, ohne Google-Dienste).
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Dimensions, Image, Modal, Pressable, StatusBar, StyleSheet, View } from 'react-native';
+import { Dimensions, Image, Modal, Pressable, StatusBar, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from './text';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
 import Animated, {
@@ -23,6 +23,7 @@ import { m } from './motion';
 import { Icon } from './Icon';
 import { clampV, pinchBase, pinchStep, range, rubber, settle, settleTarget, type PinchState } from './zoom';
 import { SHARPEN_FROM, useSettled, visibleRegion } from './sharpen';
+import { handOff, stopPlaying } from './nowPlaying';
 
 export interface MediaItem {
   path: string;
@@ -31,6 +32,7 @@ export interface MediaItem {
   uri?: string;
 }
 
+// Bildschirmgröße zum Start; die Anzeige folgt Drehungen über `useWindowDimensions`.
 const { width: W, height: H } = Dimensions.get('window');
 export const IMAGE_MAX_ZOOM = 6;
 export const DOUBLE_TAP_ZOOM = 2.5;
@@ -38,17 +40,17 @@ export const DOUBLE_TAP_ZOOM = 2.5;
 const ZOOMED = 1.01;
 
 type Box = { x: number; y: number; w: number; h: number };
-const FULL: Box = { x: 0, y: 0, w: W, h: H };
+type Size = { iw: number; ih: number };
 
-/** Fläche, die ein Bild mit `contain` auf dem Bildschirm einnimmt. */
-export function containBox(iw: number, ih: number): Box {
+/** Fläche, die ein Bild mit `contain` in einem `vw × vh`-Fenster einnimmt. */
+export function containBox(iw: number, ih: number, vw = W, vh = H): Box {
   if (!(iw > 0 && ih > 0)) {
-    return FULL;
+    return { x: 0, y: 0, w: vw, h: vh };
   }
-  const k = Math.min(W / iw, H / ih);
+  const k = Math.min(vw / iw, vh / ih);
   const w = iw * k;
   const h = ih * k;
-  return { x: (W - w) / 2, y: (H - h) / 2, w, h };
+  return { x: (vw - w) / 2, y: (vh - h) / 2, w, h };
 }
 
 export default function Viewer({ items, start, onClose, onEdit }: {
@@ -56,18 +58,25 @@ export default function Viewer({ items, start, onClose, onEdit }: {
   /** Bild bearbeiten (eingebauter Editor); fehlt er, gibt es keinen Knopf. */
   onEdit?: (item: MediaItem) => void;
 }) {
+  // Aktuelle Fenstergröße: folgt dem Drehen ins Querformat
+  const { width: W, height: H } = useWindowDimensions();
   const [index, setIndexState] = useState(start);
   const [chrome, setChrome] = useState(true);
   const item = items[index];
   const image = !!item && isMedia(item.name) && !isVideo(item.name);
   const ocr = useOcr();
-  const boxes = useRef(new Map<string, Box>());
+  // Originalgrößen der Bilder (die Fläche auf dem Bildschirm hängt von der Drehung ab)
+  const sizes = useRef(new Map<string, Size>());
+  const boxOf = useCallback((path: string | undefined): Box => {
+    const z = path ? sizes.current.get(path) : undefined;
+    return containBox(z?.iw ?? 0, z?.ih ?? 0, W, H);
+  }, [W, H]);
 
   // Zoom des aktuellen Bilds
   const s = useSharedValue(1);
   const tx = useSharedValue(0);
   const ty = useSharedValue(0);
-  const box = useSharedValue<Box>(FULL);
+  const box = useSharedValue<Box>({ x: 0, y: 0, w: W, h: H });
   // Blättern und Schließen
   const base = useSharedValue(-start * W);
   const drag = useSharedValue(0);
@@ -88,16 +97,25 @@ export default function Viewer({ items, start, onClose, onEdit }: {
 
   const setIndex = useCallback((n: number) => {
     setIndexState(n);
-    const it = items[n];
-    box.value = (it && boxes.current.get(it.path)) ?? FULL;
-  }, [items, box]);
+    box.value = boxOf(items[n]?.path);
+  }, [items, box, boxOf]);
 
-  const onBox = useCallback((path: string, b: Box) => {
-    boxes.current.set(path, b);
+  const onBox = useCallback((path: string, z: Size) => {
+    sizes.current.set(path, z);
     if (items[index]?.path === path) {
-      box.value = b;
+      box.value = boxOf(path);
     }
-  }, [items, index, box]);
+  }, [items, index, box, boxOf]);
+
+  // Gedreht: Seiten neu ausrichten, Zoom zurücksetzen, Bildfläche neu berechnen
+  useEffect(() => {
+    base.value = -idx.value * W;
+    s.value = 1;
+    tx.value = 0;
+    ty.value = 0;
+    box.value = boxOf(items[idx.value]?.path);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [W, H]);
 
   const toggleChrome = useCallback(() => setChrome((c) => !c), []);
 
@@ -267,7 +285,7 @@ export default function Viewer({ items, start, onClose, onEdit }: {
               {window.map((i) => {
                 const it = items[i];
                 return (
-                  <View key={it.path} style={[styles.slot, { left: i * W }]}>
+                  <View key={it.path} style={[styles.slot, { left: i * W, width: W, height: H }]}>
                     {isAudio(it.name) ? (
                       <AudioPage item={it} active={i === index} />
                     ) : !isMedia(it.name) ? (
@@ -321,14 +339,17 @@ export default function Viewer({ items, start, onClose, onEdit }: {
 /** Bild; das aktuelle folgt dem Zoom (gemeinsame Werte der Anzeige), die Nachbarn stehen still. */
 function ZoomImage({ item, active, s, tx, ty, onBox }: {
   item: MediaItem; active: boolean; s: SharedValue<number>; tx: SharedValue<number>; ty: SharedValue<number>;
-  onBox: (path: string, b: Box) => void;
+  onBox: (path: string, z: Size) => void;
 }) {
   const preview = useThumb(item.path, 1024);
   // RAW kann Android nicht selbst zeigen: große Fassung der eingebetteten Vorschau
   const raw = useThumb(isRaw(item.path) ? item.path : null, 2560);
   const [loaded, setLoaded] = useState(false);
   // Scharfer Ausschnitt beim Zoomen (nur der sichtbare Teil in Bildschirmauflösung)
-  const [frame, setFrame] = useState<Box | null>(null);
+  const { width: W, height: H } = useWindowDimensions();
+  // Originalgröße; die Fläche auf dem Bildschirm folgt der Drehung
+  const [natural, setNatural] = useState<Size | null>(null);
+  const frame = natural ? containBox(natural.iw, natural.ih, W, H) : null;
   const [tile, setTile] = useState<{ uri: string; c: Box } | null>(null);
   const tileReq = useRef(0);
   const sharpenable = active && loaded && !!frame && !item.uri && !isRaw(item.path) && !/\.gif$/i.test(item.path);
@@ -338,6 +359,11 @@ function ZoomImage({ item, active, s, tx, ty, onBox }: {
       setTile(null);
     }
   }, [active]);
+  // Gedreht: der Ausschnitt passt nicht mehr
+  useEffect(() => {
+    tileReq.current++;
+    setTile(null);
+  }, [W, H]);
   useSettled(s, tx, ty, sharpenable, (sc, x, y) => {
     const n = ++tileReq.current;
     if (sc < SHARPEN_FROM || !frame) {
@@ -370,9 +396,9 @@ function ZoomImage({ item, active, s, tx, ty, onBox }: {
           setLoaded(true);
           const src = e?.nativeEvent?.source;
           if (src?.width && src?.height) {
-            const b = containBox(src.width, src.height);
-            setFrame(b);
-            onBox(item.path, b);
+            const z = { iw: src.width, ih: src.height };
+            setNatural(z);
+            onBox(item.path, z);
           }
         }}
         fadeDuration={150}
@@ -415,19 +441,49 @@ const fmtTime = (s: number) => {
 };
 
 /** Audio: Cover (falls eingebettet), Titel/Interpret, großer Abspielknopf, Zeitleiste zum Springen. */
+/**
+ * Merkt sich Wiedergabe-Stand und -Zustand und übergibt beim Schließen der Anzeige an den
+ * App-weiten Player (spielt dort weiter). Beim Öffnen endet eine laufende App-weite Wiedergabe.
+ */
+function useHandOff(item: MediaItem, active: boolean) {
+  const st = useRef({ playing: false, pos: 0, active });
+  st.current.active = active;
+  useEffect(() => {
+    if (active) {
+      stopPlaying();
+    }
+  }, [active]);
+  useEffect(
+    () => () => {
+      const { playing, pos, active: on } = st.current;
+      if (playing && on) {
+        handOff({ uri: item.uri ?? `file://${item.path}`, name: item.name, position: pos });
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  return st;
+}
+
 function AudioPage({ item, active }: { item: MediaItem; active: boolean }) {
+  const { width: W, height: H } = useWindowDimensions();
+  const coverSide = Math.min(W, H) * (W > H ? 0.42 : 0.68);
   const cover = useThumb(item.uri ? null : item.path, 720);
   const player = useRef<any>(null);
-  const [playing, setPlaying] = useState(false);
+  // Spielt von selbst, sobald die Datei geladen ist und die Seite sichtbar ist
+  const [playing, setPlaying] = useState(active);
+  const st = useHandOff(item, active);
+  st.current.playing = playing;
+  const started = useRef(false);
   const [pos, setPos] = useState(0);
   const [dur, setDur] = useState(0);
   const [meta, setMeta] = useState<{ title?: string | null; artist?: string | null; album?: string | null }>({});
   const [error, setError] = useState(false);
   const trackW = useRef(1);
   useEffect(() => {
-    if (!active) {
-      setPlaying(false);
-    }
+    // Hingeblättert: abspielen; weggeblättert: anhalten
+    setPlaying(active);
   }, [active]);
   useEffect(() => {
     if (!item.uri) {
@@ -448,16 +504,26 @@ function AudioPage({ item, active }: { item: MediaItem; active: boolean }) {
     <View style={styles.page}>
       <Video
         ref={player}
-        source={{ uri: item.uri ?? `file://${item.path}` }}
+        source={{ uri: item.uri ?? `file://${item.path}`, metadata: { title, artist: meta.artist ?? undefined } }}
         paused={!playing || !active}
-        playInBackground={false}
+        playInBackground
+        showNotificationControls={active}
         onLoad={(e: any) => setDur(e?.duration ?? 0)}
-        onProgress={(e: any) => setPos(e?.currentTime ?? 0)}
+        onProgress={(e: any) => {
+          setPos(e?.currentTime ?? 0);
+          st.current.pos = e?.currentTime ?? 0;
+        }}
+        onPlaybackStateChanged={(e: any) => {
+          // Erst nach dem ersten Abspielen übernehmen (beim Laden meldet der Player kurz „pausiert“);
+          // danach bleiben Pause/Weiter aus der Android-Medienanzeige mit der Oberfläche gleich
+          if (e?.isPlaying) started.current = true;
+          if (started.current && active && typeof e?.isPlaying === 'boolean') setPlaying(e.isPlaying);
+        }}
         onEnd={() => { setPlaying(false); setPos(0); player.current?.seek(0); }}
         onError={() => setError(true)}
         style={styles.hiddenPlayer}
       />
-      <View style={styles.cover}>
+      <View style={[styles.cover, { width: coverSide, height: coverSide }]}>
         {cover ? <Image source={{ uri: cover }} style={styles.coverImg} /> : <Icon name="music" size={96} color="rgba(255,255,255,0.55)" strokeWidth={1.2} />}
       </View>
       <Text style={styles.audioTitle} numberOfLines={2}>{title}</Text>
@@ -467,13 +533,13 @@ function AudioPage({ item, active }: { item: MediaItem; active: boolean }) {
       ) : (
         <>
           <GestureDetector gesture={scrub}>
-            <View style={styles.track} onLayout={(e) => (trackW.current = e.nativeEvent.layout.width || 1)} accessibilityRole="adjustable" accessibilityLabel={t('Position')}>
+            <View style={[styles.track, { width: Math.min(W - 64, 560) }]} onLayout={(e) => (trackW.current = e.nativeEvent.layout.width || 1)} accessibilityRole="adjustable" accessibilityLabel={t('Position')}>
               <View style={styles.trackBg} />
               <View style={[styles.trackOn, { width: `${dur > 0 ? Math.min(100, (pos / dur) * 100) : 0}%` }]} />
               <View style={[styles.knob, { left: `${dur > 0 ? Math.min(100, (pos / dur) * 100) : 0}%` }]} />
             </View>
           </GestureDetector>
-          <View style={styles.times}>
+          <View style={[styles.times, { width: Math.min(W - 64, 560) }]}>
             <Text style={styles.time}>{fmtTime(pos)}</Text>
             <Text style={styles.time}>{dur > 0 ? fmtTime(dur) : '–:––'}</Text>
           </View>
@@ -527,6 +593,7 @@ function useSubtitles(path: string | undefined) {
 
 function VideoPage({ item, active }: { item: MediaItem; active: boolean }) {
   const [error, setError] = useState<string | null>(null);
+  const st = useHandOff(item, active);
   useEffect(() => setError(null), [item.path]);
   const subs = useSubtitles(item.uri ? undefined : item.path);
   return (
@@ -540,12 +607,16 @@ function VideoPage({ item, active }: { item: MediaItem; active: boolean }) {
         </View>
       ) : (
         <Video
-          source={{ uri: item.uri ?? `file://${item.path}`, textTracks: subs.length ? subs : undefined }}
+          source={{ uri: item.uri ?? `file://${item.path}`, textTracks: subs.length ? subs : undefined, metadata: { title: item.name.replace(/\.[^.]+$/, '') } }}
           selectedTextTrack={subs.length ? { type: 'index' as any, value: 0 } : undefined}
           style={styles.media}
           resizeMode="contain"
           paused={!active}
           controls
+          playInBackground
+          showNotificationControls={active}
+          onProgress={(e: any) => (st.current.pos = e?.currentTime ?? 0)}
+          onPlaybackStateChanged={(e: any) => typeof e?.isPlaying === 'boolean' && (st.current.playing = e.isPlaying)}
           onError={(e: any) => setError(String(e?.error?.errorString ?? 'error'))}
         />
       )}
@@ -556,11 +627,11 @@ function VideoPage({ item, active }: { item: MediaItem; active: boolean }) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   black: { backgroundColor: '#000' },
-  row: { width: W, height: H },
-  slot: { position: 'absolute', top: 0, width: W, height: H },
+  row: { width: W, height: '100%' },
+  slot: { position: 'absolute', top: 0, width: W, height: '100%' },
   origin: { transformOrigin: 'left top' },
-  page: { width: W, height: H, justifyContent: 'center', alignItems: 'center' },
-  media: { width: W, height: H, position: 'absolute' },
+  page: { width: '100%', height: '100%', justifyContent: 'center', alignItems: 'center' },
+  media: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 },
   hidden: { opacity: 0 },
   top: {
     position: 'absolute', top: 0, left: 0, right: 0, paddingTop: 36, paddingHorizontal: 8, paddingBottom: 8,

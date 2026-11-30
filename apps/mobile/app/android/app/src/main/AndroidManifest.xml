@@ -28,6 +28,8 @@
     <!-- Snap Drop im Hintergrund: kurzer Empfangsdienst, Mitteilungen, nach Neustart neu einrichten -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <!-- Musik/Video im Hintergrund mit Steuerung in der Android-Medienanzeige -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -181,6 +183,16 @@
         android:name=".DropBgService"
         android:exported="false"
         android:foregroundServiceType="connectedDevice" />
+      <!-- Wiedergabe im Hintergrund mit Steuerung in Mitteilung, Schnelleinstellungen und
+           Sperrbildschirm (react-native-video, Media3-Sitzung); nicht exportiert -->
+      <service
+        android:name="com.brentvatne.exoplayer.VideoPlaybackService"
+        android:exported="false"
+        android:foregroundServiceType="mediaPlayback">
+        <intent-filter>
+          <action android:name="androidx.media3.session.MediaSessionService" />
+        </intent-filter>
+      </service>
       <!-- Hält Snap am Leben, solange Snap Drop sendet (Mitteilung mit Fortschritt) -->
       <service
         android:name=".DropSendService"

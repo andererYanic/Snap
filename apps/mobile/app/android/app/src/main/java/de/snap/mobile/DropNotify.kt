@@ -174,6 +174,13 @@ object DropNotify {
     return what to full
   }
 
+  /** Geteilter Link, nur http(s) mit Rechner (der Kern prüft bereits; hier zur Sicherheit erneut). */
+  fun safeLink(ev: JSONObject): String? {
+    val raw = ev.optString("link").takeIf { ev.has("link") && !ev.isNull("link") }?.take(2048) ?: return null
+    val u = Uri.parse(raw)
+    return raw.takeIf { (u.scheme == "https" || u.scheme == "http") && !u.host.isNullOrEmpty() }
+  }
+
   /** Bis zu drei Dateinamen untereinander, „und n weitere“ darunter; leer bei Text/Link. */
   private fun fileNames(ctx: Context, ev: JSONObject, files: Int): String {
     val arr = ev.optJSONArray("names") ?: return ""
@@ -230,7 +237,8 @@ object DropNotify {
             .putExtra("id", id)
             .putExtra("name", name)
             .putExtra("text", text)
-            .putExtra("names", names),
+            .putExtra("names", names)
+            .putExtra("link", safeLink(ev)),
         )
       } catch (e: Throwable) {
         android.util.Log.w("SnapDrop", "Popup nicht möglich: ${e.message}")

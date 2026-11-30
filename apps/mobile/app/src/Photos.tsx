@@ -1,7 +1,7 @@
 // Fotos: Zeitachse nach Monaten. Vorschaubilder erzeugt Android (schnell, mit Cache) und blendet
 // sie ein; Antippen öffnet die eingebaute Anzeige (Zoomen, Wischen, Videos).
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Dimensions, FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { Dimensions, FlatList, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { Text } from './text';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import * as core from './core';
@@ -38,7 +38,10 @@ export default function Photos({ theme, notify, onDrop }: {
     setSel(n);
     core.haptic('tick');
   };
-  const size = Math.floor((Dimensions.get('window').width - 4 - (COLS - 1) * 2) / COLS);
+  const { width: winW } = useWindowDimensions();
+  // Im Querformat mehr Spalten statt riesiger Kacheln
+  const cols = winW > 700 ? COLS * 2 : COLS;
+  const size = Math.floor((winW - 4 - (cols - 1) * 2) / cols);
   const s = styles(theme);
 
   const more = useCallback(async (cursor: string | null) => {
@@ -60,7 +63,7 @@ export default function Photos({ theme, notify, onDrop }: {
     let start = 0;
     items.forEach((it, i) => {
       const m = monthYear(it.taken, locale());
-      if (m !== month || cur.length === COLS) {
+      if (m !== month || cur.length === cols) {
         if (cur.length) {
           out.push({ cells: cur, offset: start });
         }
@@ -84,7 +87,7 @@ export default function Photos({ theme, notify, onDrop }: {
       out.push({ cells: cur, offset: start });
     }
     return out;
-  }, [items]);
+  }, [items, cols]);
 
   const media = useMemo(() => items.map((it) => ({ path: it.path, name: it.path.slice(it.path.lastIndexOf('/') + 1) })), [items]);
 

@@ -18,6 +18,7 @@ import { fadeIn, initMotion, m, toastIn, toastOut } from './src/motion';
 import * as drop from './src/drop';
 import * as clip from './src/clipboard';
 import { DropSendSheet, HotspotSheet, OfferSheet, ReceiveBar } from './src/Drop';
+import { NowPlayingBar } from './src/nowPlaying';
 
 type Tab = 'files' | 'photos' | 'settings';
 
@@ -386,6 +387,7 @@ export default function App() {
         </SafeAreaView>
         {/* Fester Platz unten: Hauptmenü oder – beim Markieren – die Leiste von „Dateien“.
             Gleiche Höhe in beiden Fällen, damit die Liste darüber nie springt. */}
+        <NowPlayingBar theme={theme} />
         <SafeAreaView edges={['bottom']} style={s.nav}>
           {tab === 'files' && bottomBar ? (
             <Animated.View key="bar" entering={m(fadeIn)} style={s.slot}>{bottomBar}</Animated.View>
