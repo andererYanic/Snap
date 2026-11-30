@@ -2286,3 +2286,15 @@ test('Snap Drop: Link-Angebot lässt sich mit „Öffnen“ direkt öffnen', asy
   expect(NativeModules.SnapCore.openLink).toHaveBeenCalledWith('https://example.org/x');
   expect(calls).toContainEqual(expect.objectContaining({ DropRespond: expect.objectContaining({ id: 31, accept: true }) }));
 });
+
+test('Snap Drop: Angebot nennt das Format (ZIP, DOCX …) statt nur „Datei“', async () => {
+  const { fileFormats, OfferSheet } = require('../src/Drop');
+  const { snapTheme } = require('../src/theme');
+  expect(fileFormats([{ name: 'a.zip', mime: 'application/zip' }, { name: 'b.docx', mime: 'x' }, { name: 'c.ZIP', mime: 'x' }])).toBe('ZIP, DOCX');
+  expect(fileFormats([{ name: 'ohne-endung', mime: 'x' }, { name: '.versteckt', mime: 'x' }])).toBe('');
+  expect(fileFormats(['a.jpg', 'b.png', 'c.pdf', 'd.mp4', 'e.txt'].map((name) => ({ name, mime: 'x' })))).toBe('JPG, PNG, PDF, MP4 …');
+  const offer = { id: 41, name: 'Anna', contact: 'Anna', code: '1234', files: [{ name: 'rechnung.docx', size: 2048, mime: 'x' }, { name: 'fotos.zip', size: 4096, mime: 'application/zip' }], total: 6144, preview: false, expires_at: 0 };
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => { r = mount(<OfferSheet offer={offer} theme={snapTheme(false)} onDone={() => {}} />); });
+  expect(allText(r)).toContain('DOCX, ZIP');
+});
