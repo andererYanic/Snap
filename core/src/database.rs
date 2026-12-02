@@ -48,22 +48,8 @@ pub struct BackupJobRow {
     pub last_snapshot: Option<String>,
 }
 
-/// Gespeicherter Drop-Kontakt.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DropContactRow {
-    pub key: String,
-    /// Name, den sich das Gerät selbst gibt (wird bei jedem Tausch aktualisiert).
-    pub name: String,
-    /// Eigener, nur lokal sichtbarer Name (hat Vorrang in der Anzeige).
-    pub alias: Option<String>,
-    pub secret: Vec<u8>,
-    pub added_at: i64,
-    pub last_seen: i64,
-    /// Fern-Adresse (JSON `RemoteAddr`), falls bekannt.
-    pub remote: Option<String>,
-    /// Darf dieser Kontakt von überall senden?
-    pub remote_ok: bool,
-}
+/// Gespeicherter Drop-Kontakt (Typ aus der Bibliothek `snap-drop`).
+pub use snap_drop::ContactRow as DropContactRow;
 
 /// Eintrag im Snap-Drop-Verlauf: (id, Zeit, Absender, Art, Pfade).
 pub type DropHistoryRow = (i64, i64, String, String, Vec<String>);

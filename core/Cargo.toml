@@ -11,6 +11,8 @@ rust-version = "1.91"
 test-utils = []
 
 [dependencies]
+# Snap Drop (Git-Submodul `drop/`, Repository andererYanic/Snap-Drop)
+snap-drop = { path = "../drop/crates/snap-drop" }
 # Vorschaubilder: nur reine Rust-Decoder, ohne Video/AVIF (kein C-Code für fremde Dateien).
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "tiff"] }
 kamadak-exif = "0.6"

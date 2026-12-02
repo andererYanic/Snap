@@ -1,6 +1,6 @@
 // Snap Drop – Oberfläche: Senden an Geräte in der Nähe, Annahme eingehender Angebote,
 // Kurzanfrage für den Offline-Weg und die Einstellungsseite (Sichtbarkeit, Kontakte, Sperren).
-// Grundsätze: docs/DESIGN.md; Sicherheit: docs/DROP.md.
+// Grundsätze: docs/DESIGN.md; Sicherheit: drop/docs/DROP.md.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, AppState, BackHandler, Image, Modal, Pressable, ScrollView, Share, StyleSheet, Switch, TextInput, View } from 'react-native';
 import Animated from 'react-native-reanimated';

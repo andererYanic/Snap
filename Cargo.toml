@@ -5,6 +5,8 @@ members = [
     "apps/mobile/core-ffi"
 ]
 resolver = "2"
+# Snap Drop ist ein eigenes Repository mit eigenem Workspace (Git-Submodul).
+exclude = ["drop"]
 
 [profile.release]
 opt-level = 3

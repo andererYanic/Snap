@@ -29,6 +29,18 @@ Prüfen der Downloads (Prüfsumme, Herkunftsnachweis, APK-Zertifikat):
 ## Schnellstart (aus dem Quellcode)
 
 Voraussetzung ist nur eine aktuelle Rust-Toolchain (`rustup`; unter Arch auch `pacman -S rust`).
+Snap Drop liegt als Git-Submodul unter `drop/` ([eigenes Repository](https://github.com/andererYanic/Snap-Drop)),
+deshalb mit Submodulen klonen:
+
+```bash
+git clone --recurse-submodules https://github.com/andererYanic/Snap.git
+```
+
+Bei einem schon vorhandenen Klon:
+
+```bash
+git submodule update --init
+```
 
 
 ```bash

@@ -1,6 +1,6 @@
 // Snap Drop am Desktop: Sichtbarkeit, Kontakte, Senden an Geräte in der Nähe und Annahme
 // eingehender Angebote. Senden bestätigt der Nutzer zusätzlich im nativen Dialog (commands.rs).
-// Entwurf und Risiken: docs/DROP.md.
+// Entwurf und Risiken: drop/docs/DROP.md.
 import { t } from "./i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, baseName, drop, errorText, formatDate, humanSize, isCancelled, onDaemonEvent, type DropBlocked, type DropContact, type DropMode, type DropHistoryItem, type DropStatus, type IncomingOffer, type NearbyPeer } from "./api";
