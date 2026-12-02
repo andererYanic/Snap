@@ -44,6 +44,14 @@ gh secret set SNAP_KEY_PASSWORD --repo andererYanic/snap
 
 Ohne diese Secrets bricht der Release-Workflow ab; mit dem Debug-Schlüssel wird nie veröffentlicht.
 
+Gleichwertig sind die Namen `SNAP_RELEASE_KEYSTORE`, `SNAP_RELEASE_STORE_PASSWORD`,
+`SNAP_RELEASE_KEY_ALIAS` und `SNAP_RELEASE_KEY_PASSWORD` (auch im Browser unter Settings › Secrets
+and variables › Actions anlegbar). Fehlt das Schlüssel-Passwort, gilt das Keystore-Passwort.
+
+**Testlauf:** Actions › Release › „Run workflow“ baut nur die signierte APK als Artefakt (Zertifikat
+wird geprüft, kein Debug-Schlüssel) und veröffentlicht nichts. Veröffentlicht wird nur bei einem
+Versions-Tag `v*`.
+
 ## Prüfen (Nutzer der Releases)
 
 ```bash

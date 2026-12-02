@@ -1,17 +1,20 @@
 # Signierte Releases: APK (eigener Schlüssel), Linux-Dienst, Flatpak, SBOMs, Prüfsummen und
 # Herkunftsnachweise (GitHub-Attestierung). Ausgelöst durch ein Versions-Tag `v*`.
 #
-# Benötigte Secrets (nie im Repository):
-#   SNAP_KEYSTORE_B64       – Android-Keystore, Base64-kodiert
-#   SNAP_KEYSTORE_PASSWORD  – Passwort des Keystores
-#   SNAP_KEY_ALIAS          – Alias des Schlüssels
-#   SNAP_KEY_PASSWORD       – Passwort des Schlüssels
+# Benötigte Secrets (nie im Repository), je unter einem der beiden Namen:
+#   SNAP_RELEASE_KEYSTORE        bzw. SNAP_KEYSTORE_B64       – Android-Keystore, Base64-kodiert
+#   SNAP_RELEASE_STORE_PASSWORD  bzw. SNAP_KEYSTORE_PASSWORD  – Passwort des Keystores
+#   SNAP_RELEASE_KEY_ALIAS       bzw. SNAP_KEY_ALIAS          – Alias des Schlüssels
+#   SNAP_RELEASE_KEY_PASSWORD    bzw. SNAP_KEY_PASSWORD       – Passwort des Schlüssels
 # Ohne Keystore bricht der Release ab (nie mit dem Debug-Schlüssel veröffentlichen).
+#
+# Von Hand („Run workflow“): nur die signierte APK als Artefakt bauen, nichts veröffentlichen.
 name: Release
 
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -48,9 +51,16 @@ jobs:
         working-directory: apps/mobile/app
       - name: Keystore aus dem Secret
         env:
-          KEYSTORE_B64: ${{ secrets.SNAP_KEYSTORE_B64 }}
+          KEYSTORE_B64: ${{ secrets.SNAP_RELEASE_KEYSTORE || secrets.SNAP_KEYSTORE_B64 }}
+          STORE_PW: ${{ secrets.SNAP_RELEASE_STORE_PASSWORD || secrets.SNAP_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.SNAP_RELEASE_KEY_ALIAS || secrets.SNAP_KEY_ALIAS }}
         run: |
-          if [ -z "$KEYSTORE_B64" ]; then echo "Kein Keystore-Secret – Release abgebrochen."; exit 1; fi
+          # Nur melden, welche fehlen – nie Inhalte ausgeben
+          missing=""
+          [ -z "$KEYSTORE_B64" ] && missing="$missing Keystore"
+          [ -z "$STORE_PW" ] && missing="$missing Keystore-Passwort"
+          [ -z "$KEY_ALIAS" ] && missing="$missing Alias"
+          if [ -n "$missing" ]; then echo "::error::Fehlende Secrets:$missing – Release abgebrochen."; exit 1; fi
           umask 077
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/snap.keystore"
       - name: APK bauen
@@ -58,9 +68,10 @@ jobs:
         env:
           JAVA_HOME: ${{ env.JAVA_HOME_17_X64 }}
           SNAP_KEYSTORE: ${{ runner.temp }}/snap.keystore
-          SNAP_KEYSTORE_PASSWORD: ${{ secrets.SNAP_KEYSTORE_PASSWORD }}
-          SNAP_KEY_ALIAS: ${{ secrets.SNAP_KEY_ALIAS }}
-          SNAP_KEY_PASSWORD: ${{ secrets.SNAP_KEY_PASSWORD }}
+          SNAP_KEYSTORE_PASSWORD: ${{ secrets.SNAP_RELEASE_STORE_PASSWORD || secrets.SNAP_KEYSTORE_PASSWORD }}
+          SNAP_KEY_ALIAS: ${{ secrets.SNAP_RELEASE_KEY_ALIAS || secrets.SNAP_KEY_ALIAS }}
+          # Ohne eigenes Schlüssel-Passwort gilt das Keystore-Passwort (keytool-Standard)
+          SNAP_KEY_PASSWORD: ${{ secrets.SNAP_RELEASE_KEY_PASSWORD || secrets.SNAP_KEY_PASSWORD || secrets.SNAP_RELEASE_STORE_PASSWORD || secrets.SNAP_KEYSTORE_PASSWORD }}
         run: |
           export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           export RUSTFLAGS="--remap-path-prefix=$GITHUB_WORKSPACE=/snap --remap-path-prefix=$HOME/.cargo=/cargo"
@@ -74,7 +85,8 @@ jobs:
           for d in $(unzip -l "$apk" | grep -oE "classes[0-9]*\.dex"); do unzip -p "$apk" "$d"; done > "$RUNNER_TEMP/dex"
           if grep -aqE "Lcom/google/android/gms/|Lcom/google/firebase/" "$RUNNER_TEMP/dex"; then exit 1; fi
           mkdir -p "$GITHUB_WORKSPACE/out"
-          cp "$apk" "$GITHUB_WORKSPACE/out/snap-${GITHUB_REF_NAME}.apk"
+          name="${GITHUB_REF_NAME//\//-}"
+          cp "$apk" "$GITHUB_WORKSPACE/out/snap-${name}.apk"
       - name: Keystore entfernen
         if: always()
         run: rm -f "$RUNNER_TEMP/snap.keystore"
@@ -85,6 +97,7 @@ jobs:
 
   linux:
     name: Linux-Dienst und CLI
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -112,6 +125,7 @@ jobs:
 
   flatpak:
     name: Flatpak
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 90
     container:
@@ -134,6 +148,7 @@ jobs:
 
   sbom:
     name: Stücklisten (SBOM, CycloneDX)
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -163,6 +178,7 @@ jobs:
 
   publish:
     name: Release veröffentlichen
+    if: startsWith(github.ref, 'refs/tags/v')
     needs: [apk, linux, flatpak, sbom]
     runs-on: ubuntu-latest
     timeout-minutes: 20
