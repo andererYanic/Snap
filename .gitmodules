@@ -1,0 +1,4 @@
+[submodule "drop"]
+	path = drop
+	url = https://github.com/andererYanic/Snap-Drop
+	branch = main

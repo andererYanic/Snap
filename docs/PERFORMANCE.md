@@ -1031,3 +1031,26 @@ Rückmeldung des Nutzers: Beim Zoomen werden Dateien zu langsam scharf.
 - Entsperren per Gerätefach: ein AES-GCM-Entpacken (Mikrosekunden) statt Argon2id (64 MiB, ~0,5–1 s
   auf dem Handy) – schneller als das Passwort. Einrichten rechnet einmal Argon2id (Passwortprüfung).
 - Die Prüfung (Biometrie/Bildschirmsperre) zeigt das System; der Kern arbeitet in `spawn_blocking`.
+
+## Review 63 – Snap Drop als eigene Bibliothek (2026-12-02)
+
+Drop liegt jetzt im Repository `andererYanic/Snap-Drop` (Submodul `drop/`); Speicher, Ereignisse
+und Dateiwerkzeuge kommen über Schnittstellen (`DropStore`, `EventSink`, `DropHost`, je ein
+dynamischer Aufruf). Messung `drop/crates/snap-drop/tests/perf.rs` (Release, Loopback), verglichen
+mit den Reviews 34–39:
+
+| Fall | vorher | jetzt |
+|---|---|---|
+| Oberfläche: Status + Geräte + Angebote | – | 0,7 µs |
+| Angebot mit 1 000 Dateien prüfen | – | 224 µs |
+| Probe (Verbindung + Abgleich 512 Kontakte) | – | 1,4 ms |
+| Übertragung über 127.0.0.1 (256 MiB, inkl. Hashen und Annehmen) | – | 242 MB/s |
+| Erster Tausch inkl. Start des Fern-Endpunkts | 6,4 ms | 6,6 ms |
+| Senden an einen Kontakt über seinen Fern-Endpunkt | 2,4 ms | 3,0 ms |
+| Weck-Tags prüfen (500 Kontakte × 3) | 0,3 ms | 0,35 ms |
+| Weck-Schlüssel-Datei für 500 Kontakte | 1,2 ms | 1,0 ms |
+
+- Die Unterschiede liegen im Rauschen der Loopback-Messung (eine Verbindung pro Sendung); die
+  Schnittstellen kosten je Aufruf einen indirekten Sprung, gemessen nicht sichtbar.
+- Ereignisse werden einmal von `DropEvent` in Snaps `Event` umgesetzt (Feldkopie, kein JSON).
+- Keine GUI-Abfrage nähert sich 16 ms (Oberfläche: 0,7 µs).

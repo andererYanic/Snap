@@ -66,7 +66,29 @@ macro_rules! api_bail {
 
 /// Ermittelt den Code eines Fehlers (sucht auch durch `.context()`-Ketten).
 pub fn code_of(e: &anyhow::Error) -> ErrorCode {
-    e.chain().find_map(|c| c.downcast_ref::<ApiError>()).map(|a| a.code).unwrap_or(ErrorCode::Internal)
+    e.chain()
+        .find_map(|c| {
+            c.downcast_ref::<ApiError>()
+                .map(|a| a.code)
+                .or_else(|| c.downcast_ref::<snap_drop::DropError>().map(|d| d.code.into()))
+        })
+        .unwrap_or(ErrorCode::Internal)
+}
+
+/// Fehlercodes der Drop-Bibliothek auf die API-Codes abbilden.
+impl From<snap_drop::Code> for ErrorCode {
+    fn from(c: snap_drop::Code) -> Self {
+        use snap_drop::Code;
+        match c {
+            Code::InvalidInput => ErrorCode::InvalidInput,
+            Code::NotFound => ErrorCode::NotFound,
+            Code::Unavailable => ErrorCode::Unavailable,
+            Code::Rejected => ErrorCode::Rejected,
+            Code::PermissionDenied => ErrorCode::PermissionDenied,
+            Code::VersionMismatch => ErrorCode::VersionMismatch,
+            Code::Internal => ErrorCode::Internal,
+        }
+    }
 }
 
 #[cfg(test)]

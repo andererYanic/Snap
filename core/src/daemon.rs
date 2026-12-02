@@ -312,7 +312,7 @@ impl Daemon {
                 reserve_bytes: 512 * 1024 * 1024,
                 can_join_hotspot: config.drop_hotspot,
             },
-            db.clone(),
+            crate::drop::env(db.clone()),
         )?;
         let inner = Arc::new(DaemonInner {
             clipboard: crate::clipboard::ClipState::default(),

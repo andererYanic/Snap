@@ -3333,9 +3333,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pkcs1"
@@ -4271,6 +4271,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "snap-drop"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "blake3",
+ "data-encoding",
+ "fastrand",
+ "getrandom 0.4.3",
+ "image",
+ "iroh",
+ "libc",
+ "mdns-sd",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "snap-fuzz"
 version = "0.0.0"
 dependencies = [
@@ -4353,6 +4374,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "snap-drop",
  "tar",
  "tokio",
  "toml",

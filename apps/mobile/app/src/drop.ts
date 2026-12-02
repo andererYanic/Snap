@@ -1,6 +1,6 @@
 // Snap Drop auf Android: verbindet den Kern (Protokoll, Prüfungen) mit Bluetooth LE, mDNS
 // (Multicast-Sperre) und dem Offline-Weg über einen kurzzeitigen Hotspot (Kotlin-Modul `SnapDrop`).
-// Entwurf und Risiken: docs/DROP.md.
+// Entwurf und Risiken: drop/docs/DROP.md.
 import { NativeEventEmitter, NativeModules, PermissionsAndroid, Platform } from 'react-native';
 import { request } from './core';
 

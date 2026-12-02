@@ -6,3 +6,5 @@ apps/mobile/app/android/.gradle
 apps/desktop/dist
 apps/desktop/src-tauri/target
 .git
+drop/target
+drop/fuzz/target

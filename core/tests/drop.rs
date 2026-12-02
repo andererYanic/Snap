@@ -38,7 +38,12 @@ fn node(root: &Path, name: &str) -> Node {
         reserve_bytes: 0,
         can_join_hotspot: false,
     };
-    Node { db: db.clone(), svc: DropService::with_identity(opts, db, DropIdentity::ephemeral()), events, inbox }
+    Node {
+        db: db.clone(),
+        svc: DropService::with_identity(opts, space_core::drop::env(db), DropIdentity::ephemeral()),
+        events,
+        inbox,
+    }
 }
 
 async fn next_event(sub: &mut Subscription, pred: impl Fn(&Event) -> bool) -> Event {
@@ -216,7 +221,7 @@ async fn kein_platz_wird_abgelehnt() {
         reserve_bytes: u64::MAX / 2,
         can_join_hotspot: false,
     };
-    let b = DropService::with_identity(opts, db, DropIdentity::ephemeral());
+    let b = DropService::with_identity(opts, space_core::drop::env(db), DropIdentity::ephemeral());
     b.set_visibility(Mode::Everyone).await.unwrap();
     let p = a.svc.add_code(&b.status().unwrap().code.unwrap()).await.unwrap();
     let f = write(&tmp.path().join("src"), "a.txt", b"x");
@@ -655,7 +660,11 @@ async fn hintergrund_fenster_aendert_die_sichtbarkeit_nicht() {
     let tmp = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(tmp.path().join("a")).unwrap();
     let db = Arc::new(DatabaseManager::open_in_memory().unwrap());
-    let svc = DropService::with_identity(opts_for(tmp.path(), "a"), db.clone(), DropIdentity::ephemeral());
+    let svc = DropService::with_identity(
+        opts_for(tmp.path(), "a"),
+        space_core::drop::env(db.clone()),
+        DropIdentity::ephemeral(),
+    );
 
     // Aus → im Hintergrund kurz für Kontakte sichtbar, danach wieder aus
     let st = svc.background(60, false).await.unwrap();
@@ -674,7 +683,11 @@ async fn hintergrund_fenster_aendert_die_sichtbarkeit_nicht() {
     let until = svc.status().unwrap().until.unwrap();
     svc.shutdown().await;
     drop(svc);
-    let svc = DropService::with_identity(opts_for(tmp.path(), "a"), db.clone(), DropIdentity::ephemeral());
+    let svc = DropService::with_identity(
+        opts_for(tmp.path(), "a"),
+        space_core::drop::env(db.clone()),
+        DropIdentity::ephemeral(),
+    );
     assert_eq!(svc.status().unwrap().mode, Mode::Off);
     let st = svc.background(60, false).await.unwrap();
     assert_eq!(st.mode, Mode::Contacts, "„Nur Kontakte“ weckt nie für alle");
@@ -694,7 +707,11 @@ async fn weck_schluessel_nur_als_private_datei() {
     let tmp = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(tmp.path().join("a")).unwrap();
     let db = Arc::new(DatabaseManager::open_in_memory().unwrap());
-    let svc = DropService::with_identity(opts_for(tmp.path(), "a"), db.clone(), DropIdentity::ephemeral());
+    let svc = DropService::with_identity(
+        opts_for(tmp.path(), "a"),
+        space_core::drop::env(db.clone()),
+        DropIdentity::ephemeral(),
+    );
     let secret = [9u8; 32];
     db.upsert_drop_contact(&space_core::database::DropContactRow {
         key: "aa".repeat(32),
