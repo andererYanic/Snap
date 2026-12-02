@@ -73,9 +73,20 @@ jobs:
           # Ohne eigenes Schlüssel-Passwort gilt das Keystore-Passwort (keytool-Standard)
           SNAP_KEY_PASSWORD: ${{ secrets.SNAP_RELEASE_KEY_PASSWORD || secrets.SNAP_KEY_PASSWORD || secrets.SNAP_RELEASE_STORE_PASSWORD || secrets.SNAP_KEYSTORE_PASSWORD }}
         run: |
+          # Version aus dem Tag vX.Y.Z[-zusatz]: versionCode = X·10000 + Y·100 + Z (steigt mit jeder Version)
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            if [[ ! "$GITHUB_REF_NAME" =~ ^v([0-9]{1,3})\.([0-9]{1,2})\.([0-9]{1,2})(-[0-9A-Za-z.]+)?$ ]]; then
+              echo "::error::Tag muss vX.Y.Z sein (Y, Z unter 100)"; exit 1
+            fi
+            code=$(( 10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]} ))
+            name="${GITHUB_REF_NAME#v}"
+          else
+            code=1; name="0.0.0-test"
+          fi
           export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           export RUSTFLAGS="--remap-path-prefix=$GITHUB_WORKSPACE=/snap --remap-path-prefix=$HOME/.cargo=/cargo"
-          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 --no-daemon
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 \
+            -PsnapVersionCode="$code" -PsnapVersionName="$name" --no-daemon
       - name: Signatur prüfen, ohne Google-Dienste
         working-directory: apps/mobile/app/android
         run: |
@@ -201,5 +212,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Tags mit Zusatz (z. B. v0.2.0-rc1) erscheinen als Vorabversion
+          pre=""; [[ "$GITHUB_REF_NAME" == *-* ]] && pre="--prerelease"
           gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Snap $GITHUB_REF_NAME" \
-            --notes "Prüfen: siehe docs/RELEASES.md (Prüfsummen, Herkunftsnachweis, APK-Zertifikat)." --verify-tag
+            --generate-notes $pre --verify-tag \
+            --notes "Prüfen: siehe docs/RELEASES.md (Prüfsummen, Herkunftsnachweis, APK-Zertifikat)."
