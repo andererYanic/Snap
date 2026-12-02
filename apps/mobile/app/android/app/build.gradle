@@ -82,8 +82,10 @@ android {
         applicationId "de.snap.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        // Version kommt beim Release aus dem Tag (siehe .github/workflows/release.yml);
+        // lokale Builds bleiben bei Code 1, damit jede veröffentlichte Version darüber passt.
+        versionCode Integer.parseInt((project.findProperty("snapVersionCode") ?: "1").toString())
+        versionName((project.findProperty("snapVersionName") ?: "0.0.0-dev").toString())
     }
     // Sprachdaten unkomprimiert (werden einmal in den App-Ordner kopiert)
     androidResources {

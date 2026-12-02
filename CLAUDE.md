@@ -20,5 +20,8 @@
   mergen, sobald die CI auf dem aktuellen Stand vollständig grün ist (Merge-Commit, keine
   Umschreibung der Historie). Die Pflicht, sicherheitsrelevante Designs vorher vorzulegen,
   bleibt davon unberührt.
+- **Releases (Wunsch des Nutzers vom 2026-12-02):** Nach jedem gemergten Paket mit sichtbaren
+  Änderungen eine neue Version taggen (`vX.Y.Z`, Patch + 1; siehe `docs/RELEASES.md`). Die
+  signierte APK kommt so ins GitHub-Release – nie Binärdateien ins Git-Repository.
 - **Arbeitsweise (Wunsch des Nutzers vom 2026-11-06):** Selbstständig Phase für Phase weiterarbeiten,
   bis eine Entscheidung des Nutzers nötig ist (z. B. sicherheitsrelevantes Design); dann gebündelt fragen.
