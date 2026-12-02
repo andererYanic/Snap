@@ -1,5 +1,9 @@
 # Signierte Releases: APK (eigener Schlüssel), Linux-Dienst, Flatpak, SBOMs, Prüfsummen und
-# Herkunftsnachweise (GitHub-Attestierung). Ausgelöst durch ein Versions-Tag `v*`.
+# Herkunftsnachweise (GitHub-Attestierung).
+#
+# Ausgelöst durch eine neue Versionsnummer in `VERSION` auf `main` (der Workflow legt das Tag
+# `v<VERSION>` dann selbst an) oder durch ein von Hand gepushtes Versions-Tag `v*`. Gibt es das
+# Tag schon, passiert nichts.
 #
 # Benötigte Secrets (nie im Repository), je unter einem der beiden Namen:
 #   SNAP_RELEASE_KEYSTORE        bzw. SNAP_KEYSTORE_B64       – Android-Keystore, Base64-kodiert
@@ -13,6 +17,8 @@ name: Release
 
 on:
   push:
+    branches: [main]
+    paths: [VERSION]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -29,8 +35,45 @@ env:
   RUST_VERSION: "1.97.0"
 
 jobs:
+  version:
+    name: Version bestimmen
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      code: ${{ steps.v.outputs.code }}
+      name: ${{ steps.v.outputs.name }}
+      publish: ${{ steps.v.outputs.publish }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - id: v
+        run: |
+          # Tag (gepusht) oder VERSION (auf main); von Hand gestartet: nur Test-APK, nichts veröffentlichen
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            tag="$GITHUB_REF_NAME"; publish=true
+          elif [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            tag="v$(tr -d ' \n\r' < VERSION)"; publish=true
+            # Gibt es die Version schon, nichts tun (z. B. VERSION nur umformatiert)
+            if git ls-remote --exit-code --tags "https://github.com/$GITHUB_REPOSITORY" "refs/tags/$tag" > /dev/null; then
+              echo "Version $tag gibt es schon – kein Release."; publish=false
+            fi
+          else
+            { echo "tag=test-${GITHUB_REF_NAME//\//-}"; echo "code=1"; echo "name=0.0.0-test"; echo "publish=false"; } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # vX.Y.Z[-zusatz]: versionCode = X·10000 + Y·100 + Z (steigt mit jeder Version)
+          if [[ ! "$tag" =~ ^v([0-9]{1,3})\.([0-9]{1,2})\.([0-9]{1,2})(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::Version muss X.Y.Z sein (Y, Z unter 100)"; exit 1
+          fi
+          code=$(( 10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]} ))
+          { echo "tag=$tag"; echo "code=$code"; echo "name=${tag#v}"; echo "publish=$publish"; } >> "$GITHUB_OUTPUT"
+
   apk:
     name: APK (signiert)
+    needs: version
+    if: needs.version.outputs.publish == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -73,23 +116,17 @@ jobs:
           SNAP_KEY_ALIAS: ${{ secrets.SNAP_RELEASE_KEY_ALIAS || secrets.SNAP_KEY_ALIAS }}
           # Ohne eigenes Schlüssel-Passwort gilt das Keystore-Passwort (keytool-Standard)
           SNAP_KEY_PASSWORD: ${{ secrets.SNAP_RELEASE_KEY_PASSWORD || secrets.SNAP_KEY_PASSWORD || secrets.SNAP_RELEASE_STORE_PASSWORD || secrets.SNAP_KEYSTORE_PASSWORD }}
+          VCODE: ${{ needs.version.outputs.code }}
+          VNAME: ${{ needs.version.outputs.name }}
         run: |
-          # Version aus dem Tag vX.Y.Z[-zusatz]: versionCode = X·10000 + Y·100 + Z (steigt mit jeder Version)
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            if [[ ! "$GITHUB_REF_NAME" =~ ^v([0-9]{1,3})\.([0-9]{1,2})\.([0-9]{1,2})(-[0-9A-Za-z.]+)?$ ]]; then
-              echo "::error::Tag muss vX.Y.Z sein (Y, Z unter 100)"; exit 1
-            fi
-            code=$(( 10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]} ))
-            name="${GITHUB_REF_NAME#v}"
-          else
-            code=1; name="0.0.0-test"
-          fi
           export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           export RUSTFLAGS="--remap-path-prefix=$GITHUB_WORKSPACE=/snap --remap-path-prefix=$HOME/.cargo=/cargo"
           ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 \
-            -PsnapVersionCode="$code" -PsnapVersionName="$name" --no-daemon
+            -PsnapVersionCode="$VCODE" -PsnapVersionName="$VNAME" --no-daemon
       - name: Signatur prüfen, ohne Google-Dienste
         working-directory: apps/mobile/app/android
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           apk=app/build/outputs/apk/release/app-release.apk
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk" | tee "$RUNNER_TEMP/cert.txt"
@@ -97,8 +134,7 @@ jobs:
           for d in $(unzip -l "$apk" | grep -oE "classes[0-9]*\.dex"); do unzip -p "$apk" "$d"; done > "$RUNNER_TEMP/dex"
           if grep -aqE "Lcom/google/android/gms/|Lcom/google/firebase/" "$RUNNER_TEMP/dex"; then exit 1; fi
           mkdir -p "$GITHUB_WORKSPACE/out"
-          name="${GITHUB_REF_NAME//\//-}"
-          cp "$apk" "$GITHUB_WORKSPACE/out/snap-${name}.apk"
+          cp "$apk" "$GITHUB_WORKSPACE/out/snap-${TAG}.apk"
       - name: Keystore entfernen
         if: always()
         run: rm -f "$RUNNER_TEMP/snap.keystore"
@@ -109,7 +145,8 @@ jobs:
 
   linux:
     name: Linux-Dienst und CLI
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: version
+    if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -121,6 +158,8 @@ jobs:
         with:
           toolchain: ${{ env.RUST_VERSION }}
       - name: Bauen (reproduzierbar)
+        env:
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           export RUSTFLAGS="--remap-path-prefix=$GITHUB_WORKSPACE=/snap --remap-path-prefix=$HOME/.cargo=/cargo"
@@ -130,7 +169,7 @@ jobs:
           cp LICENSE README.md pkg/
           # Feste Zeitstempel, Reihenfolge und Besitzer im Archiv
           tar --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner \
-            -C pkg -cf - . | gzip -n > "out/snap-daemon-${GITHUB_REF_NAME}-linux-x86_64.tar.gz"
+            -C pkg -cf - . | gzip -n > "out/snap-daemon-${TAG}-linux-x86_64.tar.gz"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux
@@ -138,7 +177,8 @@ jobs:
 
   flatpak:
     name: Flatpak
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: version
+    if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     container:
@@ -151,18 +191,19 @@ jobs:
           persist-credentials: false
       - uses: flatpak/flatpak-github-actions/flatpak-builder@79327416609af08178ad73b352877e51450790b3 # v6.8
         with:
-          bundle: snap-${{ github.ref_name }}.flatpak
+          bundle: snap-${{ needs.version.outputs.tag }}.flatpak
           manifest-path: packaging/flatpak/de.snap.desktop.yml
           upload-artifact: false
           cache: false
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: flatpak
-          path: snap-${{ github.ref_name }}.flatpak
+          path: snap-${{ needs.version.outputs.tag }}.flatpak
 
   sbom:
     name: Stücklisten (SBOM, CycloneDX)
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: version
+    if: needs.version.outputs.publish == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -193,8 +234,8 @@ jobs:
 
   publish:
     name: Release veröffentlichen
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [apk, linux, flatpak, sbom]
+    if: needs.version.outputs.publish == 'true'
+    needs: [version, apk, linux, flatpak, sbom]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -215,9 +256,11 @@ jobs:
       - name: Release anlegen
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
-          # Tags mit Zusatz (z. B. v0.2.0-rc1) erscheinen als Vorabversion
-          pre=""; [[ "$GITHUB_REF_NAME" == *-* ]] && pre="--prerelease"
-          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "Snap $GITHUB_REF_NAME" \
-            --generate-notes $pre --verify-tag \
+          # Tags mit Zusatz (z. B. v0.2.0-rc1) erscheinen als Vorabversion. Fehlt das Tag (Auslöser
+          # VERSION), legt GitHub es beim Erstellen am gebauten Commit an.
+          pre=""; [[ "$TAG" == *-* ]] && pre="--prerelease"
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --title "Snap $TAG" \
+            --target "$GITHUB_SHA" --generate-notes $pre \
             --notes "Prüfen: siehe docs/RELEASES.md (Prüfsummen, Herkunftsnachweis, APK-Zertifikat)."

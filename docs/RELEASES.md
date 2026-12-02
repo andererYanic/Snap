@@ -1,8 +1,11 @@
 # Releases: signiert, nachprüfbar, mit Stückliste
 
-Ein Release entsteht durch ein Versions-Tag (`git tag v0.2.0 && git push origin v0.2.0`). Der
-Workflow `.github/workflows/release.yml` baut und veröffentlicht unter GitHub › Releases (Pakete
-liegen nie im Git-Repository, das bliebe sonst mit jeder Version dauerhaft größer):
+Ein Release entsteht, sobald auf `main` eine neue Versionsnummer in der Datei `VERSION` landet
+(z. B. `0.1.1`); der Workflow legt das Tag `v0.1.1` dann selbst an. Alternativ geht ein von Hand
+gepushtes Tag (`git tag v0.2.0 && git push origin v0.2.0`). Gibt es die Version schon, passiert
+nichts. Der Workflow `.github/workflows/release.yml` baut und veröffentlicht unter GitHub ›
+Releases (Pakete liegen nie im Git-Repository, das bliebe sonst mit jeder Version dauerhaft
+größer):
 
 | Datei | Inhalt |
 |---|---|
@@ -12,11 +15,12 @@ liegen nie im Git-Repository, das bliebe sonst mit jeder Version dauerhaft grö�
 | `sbom-*.cdx.json` | Stücklisten (CycloneDX) aller Rust- und npm-Abhängigkeiten |
 | `SHA256SUMS` | Prüfsummen aller Dateien |
 
-**Versionen:** Das Tag ist maßgeblich. Aus `vX.Y.Z` wird die Android-Version `X.Y.Z` mit
+**Versionen:** `VERSION` bzw. das Tag ist maßgeblich. Aus `vX.Y.Z` wird die Android-Version `X.Y.Z` mit
 `versionCode = X·10000 + Y·100 + Z` (Y und Z unter 100), damit jede neue Version als Update über
 die alte installiert werden kann. Ein Zusatz wie `v0.2.0-rc1` ergibt eine Vorabversion. Die
 Release-Notizen listen automatisch die seit dem letzten Tag gemergten Pull Requests. Neue
-Versionen gibt es nach jedem gemergten Paket mit sichtbaren Änderungen (Patch-Nummer + 1).
+Versionen gibt es nach jedem gemergten Paket mit sichtbaren Änderungen (Patch-Nummer + 1 in
+`VERSION`, im selben Pull Request).
 
 Zu jeder Datei gibt es einen **Herkunftsnachweis** (GitHub-Attestierung, Sigstore): Er belegt,
 dass die Datei von diesem Workflow aus genau diesem Commit gebaut wurde.
@@ -56,8 +60,8 @@ Gleichwertig sind die Namen `SNAP_RELEASE_KEYSTORE`, `SNAP_RELEASE_STORE_PASSWOR
 and variables › Actions anlegbar). Fehlt das Schlüssel-Passwort, gilt das Keystore-Passwort.
 
 **Testlauf:** Actions › Release › „Run workflow“ baut nur die signierte APK als Artefakt (Zertifikat
-wird geprüft, kein Debug-Schlüssel) und veröffentlicht nichts. Veröffentlicht wird nur bei einem
-Versions-Tag `v*`.
+wird geprüft, kein Debug-Schlüssel) und veröffentlicht nichts. Veröffentlicht wird nur bei einer
+neuen Version (`VERSION` oder Tag `v*`).
 
 ## Prüfen (Nutzer der Releases)
 
