@@ -1,7 +1,8 @@
 # Releases: signiert, nachprüfbar, mit Stückliste
 
 Ein Release entsteht durch ein Versions-Tag (`git tag v0.2.0 && git push origin v0.2.0`). Der
-Workflow `.github/workflows/release.yml` baut und veröffentlicht:
+Workflow `.github/workflows/release.yml` baut und veröffentlicht unter GitHub › Releases (Pakete
+liegen nie im Git-Repository, das bliebe sonst mit jeder Version dauerhaft größer):
 
 | Datei | Inhalt |
 |---|---|
@@ -10,6 +11,12 @@ Workflow `.github/workflows/release.yml` baut und veröffentlicht:
 | `snap-<version>.flatpak` | Desktop-App mit Dienst (Flatpak-Bündel) |
 | `sbom-*.cdx.json` | Stücklisten (CycloneDX) aller Rust- und npm-Abhängigkeiten |
 | `SHA256SUMS` | Prüfsummen aller Dateien |
+
+**Versionen:** Das Tag ist maßgeblich. Aus `vX.Y.Z` wird die Android-Version `X.Y.Z` mit
+`versionCode = X·10000 + Y·100 + Z` (Y und Z unter 100), damit jede neue Version als Update über
+die alte installiert werden kann. Ein Zusatz wie `v0.2.0-rc1` ergibt eine Vorabversion. Die
+Release-Notizen listen automatisch die seit dem letzten Tag gemergten Pull Requests. Neue
+Versionen gibt es nach jedem gemergten Paket mit sichtbaren Änderungen (Patch-Nummer + 1).
 
 Zu jeder Datei gibt es einen **Herkunftsnachweis** (GitHub-Attestierung, Sigstore): Er belegt,
 dass die Datei von diesem Workflow aus genau diesem Commit gebaut wurde.
@@ -43,6 +50,14 @@ gh secret set SNAP_KEY_PASSWORD --repo andererYanic/snap
 ```
 
 Ohne diese Secrets bricht der Release-Workflow ab; mit dem Debug-Schlüssel wird nie veröffentlicht.
+
+Gleichwertig sind die Namen `SNAP_RELEASE_KEYSTORE`, `SNAP_RELEASE_STORE_PASSWORD`,
+`SNAP_RELEASE_KEY_ALIAS` und `SNAP_RELEASE_KEY_PASSWORD` (auch im Browser unter Settings › Secrets
+and variables › Actions anlegbar). Fehlt das Schlüssel-Passwort, gilt das Keystore-Passwort.
+
+**Testlauf:** Actions › Release › „Run workflow“ baut nur die signierte APK als Artefakt (Zertifikat
+wird geprüft, kein Debug-Schlüssel) und veröffentlicht nichts. Veröffentlicht wird nur bei einem
+Versions-Tag `v*`.
 
 ## Prüfen (Nutzer der Releases)
 

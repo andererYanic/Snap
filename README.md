@@ -8,7 +8,28 @@ automatisch nachgeholt.
 Ziel ist eine umfassende, sichere Alternative zu Dateiexplorer und Google Drive in einer App
 (Desktop und Mobile) – siehe [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
-## Schnellstart
+## Installation
+
+Fertige, signierte Pakete liegen unter
+[**Releases**](https://github.com/andererYanic/Snap/releases/latest) – nie im Git-Repository.
+Jede neue Version erscheint dort automatisch (APK, Linux-Dienst, Flatpak, Prüfsummen, Stücklisten).
+
+- **Android:** `snap-<version>.apk` herunterladen und installieren. Für automatische Updates
+  ohne Play Store eignet sich [Obtainium](https://github.com/ImranR98/Obtainium) mit der
+  Adresse dieses Repositorys.
+- **Linux (jede Distribution, auch Arch):** `snap-<version>.flatpak` mit
+  `flatpak install --user snap-<version>.flatpak` installieren – Desktop-App samt Dienst
+  (die GNOME-Laufzeit kommt von Flathub; unter Arch: `sudo pacman -S flatpak`).
+- **Nur Dienst und CLI:** `snap-daemon-<version>-linux-x86_64.tar.gz` entpacken (läuft auf
+  aktuellen glibc-Distributionen wie Arch, Fedora, Debian, Ubuntu) oder selbst bauen (unten).
+
+Prüfen der Downloads (Prüfsumme, Herkunftsnachweis, APK-Zertifikat):
+[`docs/RELEASES.md`](docs/RELEASES.md).
+
+## Schnellstart (aus dem Quellcode)
+
+Voraussetzung ist nur eine aktuelle Rust-Toolchain (`rustup`; unter Arch auch `pacman -S rust`).
+
 
 ```bash
 cargo build --release
