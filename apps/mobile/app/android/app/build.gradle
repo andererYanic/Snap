@@ -171,15 +171,13 @@ android {
             universalApk true
         }
     }
-    // Mit Aufteilung setzt React Native keine abiFilters mehr; damit die Universal-APK nicht
-    // zusätzlich Bibliotheken anderer Architekturen (z. B. x86) aus Abhängigkeiten mitnimmt,
-    // werden diese ausgeschlossen.
+    // Mit Aufteilung setzt React Native keine abiFilters mehr; ohne sie nähme die Universal-APK
+    // zusätzlich Bibliotheken anderer Architekturen (z. B. x86) aus Abhängigkeiten mit.
     if (findProperty("snapSplitAbi") == "true") {
-        packaging {
-            jniLibs {
-                (["armeabi-v7a", "arm64-v8a", "x86", "x86_64", "riscv64"] - abiTargets).each {
-                    excludes += "lib/${it}/**".toString()
-                }
+        defaultConfig {
+            ndk {
+                abiFilters.clear()
+                abiFilters.addAll(abiTargets)
             }
         }
     }
