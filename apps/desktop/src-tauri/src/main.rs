@@ -83,6 +83,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::info,
             commands::list_dir,
+            commands::remote_dir,
+            commands::remote_open,
             commands::search,
             commands::content_search,
             commands::metadata,

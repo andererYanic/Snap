@@ -203,6 +203,10 @@ input { font: inherit; color: inherit; }
 
 .view { flex: 1; overflow: auto; padding: 4px 8px 8px; outline: none; }
 .view.drop { background: var(--accent-soft); }
+.view .more { display: flex; justify-content: center; padding: 12px; }
+.row.busy { opacity: 0.6; }
+.navitem .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text3, #999); margin-left: auto; flex: none; }
+.navitem .dot.on { background: var(--accent); }
 
 .details { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
 .details th {

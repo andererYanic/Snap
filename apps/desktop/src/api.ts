@@ -117,6 +117,11 @@ export const api = {
   ringStop: () => invoke<unknown>("ring_stop"),
   clipboardPending: () => invoke<{ name: string | null; text: string | null }>("clipboard_pending"),
   startDaemon: () => invoke<void>("start_daemon"),
+  /** Ordner im Katalog eines gekoppelten Geräts (`share = null`: Wurzel). */
+  remoteDir: (device: string, share: string | null, dir: string, after: string | null) =>
+    invoke<RemoteDirPage>("remote_dir", { device, share, dir, after }),
+  /** Datei eines gekoppelten Geräts laden und öffnen; `job_id`, wenn das Gerät gerade fehlt. */
+  remoteOpen: (hash: string, name: string) => invoke<{ path?: string; job_id?: number }>("remote_open", { hash, name }),
   streamUrl: (path: string) => invoke<{ url: string }>("stream_url", { path }),
   timeline: (path: string | null, before: string | null) =>
     invoke<TimelinePage>("timeline", { path, before }),
@@ -194,6 +199,8 @@ export const isVideo = (name: string) => VIDEO.includes(extOf(name));
 
 export interface Grant { capability: string; folder: string | null; granted_at: number }
 /** Gemeldeter Speicher eines Geräts (Summen über die Laufwerke seiner Freigaben). */
+export interface RemoteFile { hash: string; name: string; size: number; created_at: number; share?: string | null; rel_path?: string | null }
+export interface RemoteDirPage { dirs: string[]; files: RemoteFile[]; next: string | null }
 export interface DeviceStorage { total: number; free: number; updated_at: number }
 export interface Device { node_id: string; name: string; paired_at: number; last_sync_at: number | null; grants: Grant[]; online?: boolean; storage?: DeviceStorage }
 export interface Peer { node_id: string; status: string; last_seen: number | null }
