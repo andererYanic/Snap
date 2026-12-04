@@ -112,6 +112,7 @@ pub fn required_capability(req: &Request) -> Capability {
         | Request::PairList
         | Request::PairRemove { .. }
         | Request::PairGrant { .. }
+        | Request::PairFullAccess { .. }
         | Request::PairRevoke { .. }
         | Request::Audit { .. }
         | Request::ShareAdd { .. }

@@ -154,9 +154,12 @@ pub enum Request {
     PairInvite,
     /// Warten, bis die aktuelle Einladung angenommen wurde (oder abläuft).
     PairInviteWait,
-    /// Mit einem Einladungscode koppeln.
+    /// Mit einem Einladungscode koppeln. `full_access`: dem anderen Gerät danach Vollzugriff auf
+    /// dieses Gerät geben (siehe `PairFullAccess`).
     PairJoin {
         code: String,
+        #[serde(default)]
+        full_access: bool,
     },
     /// Gekoppelte Geräte auflisten.
     PairList,
@@ -455,9 +458,20 @@ pub enum Request {
     ShareAll {
         enabled: bool,
     },
-    /// Wartende Kopplung bestätigen oder ablehnen (nach Vergleich des Prüfcodes).
+    /// Wartende Kopplung bestätigen oder ablehnen (nach Vergleich des Prüfcodes). `full_access`:
+    /// dem neuen Gerät nach dem Koppeln Vollzugriff geben (siehe `PairFullAccess`).
     PairConfirm {
         accept: bool,
+        #[serde(default)]
+        full_access: bool,
+    },
+    /// Vollzugriff für ein gekoppeltes Gerät ein- oder ausschalten: alle Dateien dieses Geräts lesen,
+    /// bearbeiten und in den Papierkorb löschen (`files.read`/`files.write`/`files.delete` auf den
+    /// Speicherort, Freigabe „Alle Dateien“) sowie die Zwischenablage füllen (`clipboard.write`).
+    /// Nie endgültig löschen, nie Snaps eigene Daten. Nur lokal.
+    PairFullAccess {
+        device: String,
+        enable: bool,
     },
     /// Text in die Zwischenablage eines eigenen Geräts legen (braucht dort `clipboard.write`).
     ClipboardSend {

@@ -32,7 +32,7 @@ async fn pair(host: &Daemon, guest: &Daemon) {
     host.confirm_next_pairing();
     let host2 = host.clone();
     let waiter = tokio::spawn(async move { host2.request(Request::PairInviteWait).await });
-    match guest.request(Request::PairJoin { code }).await {
+    match guest.request(Request::PairJoin { code, full_access: false }).await {
         Response::Paired { .. } => {}
         other => panic!("Join fehlgeschlagen: {other:?}"),
     }
@@ -256,7 +256,7 @@ async fn security_invite_codes() {
         Response::Error { message, .. } => message,
         other => panic!("erwartet Fehler, bekam {other:?}"),
     };
-    let msg = err(g1.request(Request::PairJoin { code: replaced }).await);
+    let msg = err(g1.request(Request::PairJoin { code: replaced, full_access: false }).await);
     assert!(msg.contains("Ungültiger Einladungscode"), "ersetzter Code: {msg}");
 
     // Manipulierter Code (anderes Token, gleiche Node-ID) wird abgelehnt
@@ -264,19 +264,19 @@ async fn security_invite_codes() {
     let idx = 6 + 60; // innerhalb des Tokens
     chars[idx] = if chars[idx] == 'a' { 'b' } else { 'a' };
     let tampered: String = chars.into_iter().collect();
-    let msg = err(g1.request(Request::PairJoin { code: tampered }).await);
+    let msg = err(g1.request(Request::PairJoin { code: tampered, full_access: false }).await);
     assert!(msg.contains("Ungültiger Einladungscode"), "manipulierter Code: {msg}");
 
     // Der echte Code funktioniert danach noch (falsche Versuche verbrauchen ihn nicht) …
     host.confirm_next_pairing();
-    assert!(matches!(g1.request(Request::PairJoin { code: code.clone() }).await, Response::Paired { .. }));
+    assert!(matches!(g1.request(Request::PairJoin { code: code.clone(), full_access: false }).await, Response::Paired { .. }));
     // … aber nur einmal
-    let msg = err(g2.request(Request::PairJoin { code: code.clone() }).await);
+    let msg = err(g2.request(Request::PairJoin { code: code.clone(), full_access: false }).await);
     assert!(msg.contains("Keine aktive Einladung"), "Zweitnutzung: {msg}");
 
     // Eigener Code
     let own = invite(&g2).await;
-    let msg = err(g2.request(Request::PairJoin { code: own }).await);
+    let msg = err(g2.request(Request::PairJoin { code: own, full_access: false }).await);
     assert!(msg.contains("dieses Geräts"), "eigener Code: {msg}");
 
     // Fremder ohne Token über das Pairing-Protokoll
