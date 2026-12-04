@@ -249,16 +249,27 @@ pub async fn open_path(app: AppHandle, path: String) -> UiResult<()> {
 }
 
 /// Startet den Dienst, falls er nicht läuft (systemd-Benutzerdienst, sonst `space-daemon start`).
+///
+/// In Flatpak startet der Dienst über das Flatpak-Portal (`flatpak-spawn` ohne `--host`) in einer
+/// eigenen Instanz der App mit denselben Rechten: So läuft er weiter, wenn das Fenster geschlossen
+/// wird (ein Kindprozess im Fenster-Sandkasten endet mit ihm). Kein Zugriff auf das Hostsystem.
 #[tauri::command]
 pub async fn start_daemon(d: State<'_, Daemon>) -> UiResult<()> {
     if d.connect().await.is_ok() {
         return Ok(());
     }
-    let systemd = std::process::Command::new("systemctl")
-        .args(["--user", "start", "snap.service"])
-        .status()
-        .is_ok_and(|s| s.success());
-    if !systemd {
+    let started = if std::env::var_os("FLATPAK_ID").is_some() {
+        spawn_flatpak_daemon()
+    } else {
+        std::process::Command::new("systemctl")
+            .args(["--user", "start", "snap.service"])
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    };
+    if !started {
         // Neben der App installiert oder im PATH.
         let bin = std::env::current_exe()
             .ok()
@@ -280,6 +291,27 @@ pub async fn start_daemon(d: State<'_, Daemon>) -> UiResult<()> {
         }
     }
     Err(UiError::new("DaemonDown", "Der Snap-Dienst startet nicht. Details: space-daemon start im Terminal."))
+}
+
+/// Startet `space-daemon start` als eigene Flatpak-Instanz. Die Anzeige-Variablen werden
+/// mitgegeben, weil die neue Instanz die Umgebung des Portals erbt (für den Abgleich der
+/// Zwischenablage). Ohne `--watch-bus`: der Dienst überlebt das Fenster.
+fn spawn_flatpak_daemon() -> bool {
+    let mut cmd = std::process::Command::new("flatpak-spawn");
+    for var in ["WAYLAND_DISPLAY", "DISPLAY", "XDG_SESSION_TYPE", "XDG_CURRENT_DESKTOP", "LANG"] {
+        if let Ok(v) = std::env::var(var) {
+            // Nur einfache Werte weitergeben (kein Zeilenumbruch, begrenzte Länge).
+            if v.len() <= 256 && !v.contains(['\n', '\0']) {
+                cmd.arg(format!("--env={var}={v}"));
+            }
+        }
+    }
+    cmd.args(["/app/bin/space-daemon", "start"])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .is_ok()
 }
 
 /// Orte für die Seitenleiste: persönlicher Ordner und Standardordner (nur vorhandene).

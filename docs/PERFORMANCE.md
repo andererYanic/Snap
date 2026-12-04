@@ -1071,3 +1071,12 @@ Messung `core/tests/perf.rs::clipboard_auto` (Release, über die API wie die And
   bremsen nichts); Echo-Schutz über die Prüfsumme des zuletzt abgeglichenen Textes.
 - Android liest nur beim Öffnen der App (Systemgrenze) – keine Dauerlast.
 
+
+## Review 65 – Dienst unabhängig vom Fenster, Autostart (2026-12-04)
+
+Keine neue Laufzeitlast: Der Socket-Pfad wird einmal beim Laden der Konfiguration bestimmt
+(zwei Umgebungsvariablen, kein Dateizugriff), danach ist die IPC unverändert. Die App startet den
+Dienst nur, wenn keine Verbindung zustande kommt (wie bisher bis zu 5 s Warten in 100-ms-Schritten,
+asynchron, die Oberfläche blockiert nicht). Läuft der Dienst schon seit der Anmeldung, verbindet
+sich das Fenster sofort; beim Schließen bleibt er bestehen, das nächste Öffnen spart den Start von
+Index, Netzwerk und Datenbank. Keine Messung nötig (kein neuer heißer Pfad).
