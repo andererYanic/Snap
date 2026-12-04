@@ -7,6 +7,8 @@ pub mod background;
 pub mod backoff;
 pub mod backup;
 pub mod clipboard;
+#[cfg(target_os = "linux")]
+mod clipsync;
 pub mod config;
 pub mod content;
 pub mod daemon;

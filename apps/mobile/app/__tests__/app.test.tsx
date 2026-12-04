@@ -1568,7 +1568,7 @@ test('Zwischenablage: Recht vergeben, senden, automatisch beim Öffnen, Empfang 
     if (req === 'ShareList') return JSON.stringify({ Shares: { shares: [] } });
     if (req === 'Peers') return JSON.stringify({ Peers: { peers: [] } });
     if (req.PairGrant) { calls.push(req); grants = [...grants, { capability: 'clipboard.write', folder: null }]; return JSON.stringify({ Success: { message: 'ok' } }); }
-    if (req.ClipboardSend) { calls.push(req); return JSON.stringify({ Success: { message: 'ok' } }); }
+    if (req.ClipboardSend || req.ClipboardBroadcast) { calls.push(req); return JSON.stringify({ Success: { message: 'ok' } }); }
     return origRequest(json);
   });
   const messages: string[] = [];
@@ -1585,20 +1585,18 @@ test('Zwischenablage: Recht vergeben, senden, automatisch beim Öffnen, Empfang 
     await act(async () => { await pressable(r, 'Zwischenablage senden').props.onPress(); });
     await flush();
     expect(calls).toContainEqual({ ClipboardSend: { device: 'n1', text: 'Einkaufsliste' } });
-    // Automatisch: nur Neues, und nie den eben empfangenen Text zurück
-    const auto = r.root.find((n) => n.props.accessibilityLabel === 'Zwischenablage automatisch senden' && typeof n.props.onValueChange === 'function');
-    await act(async () => { await auto.props.onValueChange(true); });
+    // Automatisch an alle: nur Neues, und nie den eben empfangenen Text zurück
     calls.length = 0;
     await clip.syncOnForeground();
-    expect(calls.filter((c: any) => c.ClipboardSend)).toHaveLength(0); // unverändert seit dem Senden
+    expect(calls.filter((c: any) => c.ClipboardBroadcast)).toHaveLength(0); // unverändert seit dem Senden
     NativeModules.SnapCore.readClipboard = jest.fn(async () => 'Neu kopiert');
     await clip.syncOnForeground();
-    expect(calls).toContainEqual({ ClipboardSend: { device: 'n1', text: 'Neu kopiert' } });
+    expect(calls).toContainEqual({ ClipboardBroadcast: { text: 'Neu kopiert' } });
     calls.length = 0;
     clip.remember('Vom Laptop');
     NativeModules.SnapCore.readClipboard = jest.fn(async () => 'Vom Laptop');
     await clip.syncOnForeground();
-    expect(calls.filter((c: any) => c.ClipboardSend)).toHaveLength(0);
+    expect(calls.filter((c: any) => c.ClipboardBroadcast)).toHaveLength(0);
   } finally {
     NativeModules.SnapCore.request.mockImplementation(origRequest);
   }

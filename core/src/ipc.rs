@@ -466,6 +466,11 @@ pub enum Request {
     },
     /// Zuletzt empfangene Zwischenablage abholen (einmalig, höchstens 5 Minuten alt).
     ClipboardPending,
+    /// Automatik: diese Zwischenablage an alle eigenen Geräte senden, falls neu und die
+    /// Einstellung `clipboard_auto` an ist (Android liest sie, wenn Snap im Vordergrund ist).
+    ClipboardBroadcast {
+        text: String,
+    },
     /// Gerät finden: ein eigenes Gerät 30 Sekunden klingeln lassen (`stop`: Klingeln beenden).
     /// Braucht dort das Recht `device.ring`.
     Ring {

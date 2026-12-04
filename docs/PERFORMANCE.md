@@ -1054,3 +1054,20 @@ mit den Reviews 34–39:
   Schnittstellen kosten je Aufruf einen indirekten Sprung, gemessen nicht sichtbar.
 - Ereignisse werden einmal von `DropEvent` in Snaps `Event` umgesetzt (Feldkopie, kein JSON).
 - Keine GUI-Abfrage nähert sich 16 ms (Oberfläche: 0,7 µs).
+
+## Review 64 – Zwischenablage automatisch an alle Geräte (2026-12-04)
+
+Messung `core/tests/perf.rs::clipboard_auto` (Release, über die API wie die Android-App):
+
+| Fall | Zeit |
+|---|---|
+| Prüfung ohne Änderung, 64 KB Text (Prüfsumme, nichts gesendet) | 15,6 µs |
+| Neuer Text ohne Geräte (Prüfsumme, Entscheidung) | 1,6 µs |
+
+- Der Dienst am Linux-Desktop liest die Zwischenablage einmal pro Sekunde (eigener Thread,
+  Wayland-Data-Control bzw. X11) – die Kosten pro Prüfung liegen im Mikrosekundenbereich; das
+  Lesen selbst ist ein kurzer Austausch mit dem Compositor. Ohne Bildschirm (Server) läuft nichts.
+- Gesendet wird nur bei neuem Text, je Gerät in einer eigenen Aufgabe (nicht erreichbare Geräte
+  bremsen nichts); Echo-Schutz über die Prüfsumme des zuletzt abgeglichenen Textes.
+- Android liest nur beim Öffnen der App (Systemgrenze) – keine Dauerlast.
+

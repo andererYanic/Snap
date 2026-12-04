@@ -158,6 +158,10 @@ pub(crate) async fn handle_request(
                 .into())
             }
         }
+        Request::ClipboardBroadcast { text } => {
+            let sent = crate::clipboard::broadcast(inner, text);
+            Ok(Response::Success { message: if sent { "Gesendet".into() } else { "Unverändert".into() } })
+        }
         Request::ClipboardPending => {
             let p = inner.clipboard.take_pending();
             Ok(Response::ClipboardPending { name: p.as_ref().map(|x| x.0.clone()), text: p.map(|x| x.1) })
@@ -384,6 +388,7 @@ fn request_name(req: &Request) -> Option<&'static str> {
         Request::PairConfirm { .. } => "pair.confirm",
         Request::ShareAll { .. } => "share.all",
         Request::ClipboardPending => "clipboard.pending",
+        Request::ClipboardBroadcast { .. } => "clipboard.broadcast",
         Request::LinkRevoke { .. } => "link.revoke",
         Request::SpaceUsage { .. } => "space.usage",
         Request::Duplicates { .. } => "duplicates",
