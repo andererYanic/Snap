@@ -381,6 +381,11 @@ impl Daemon {
                 }
             })
         };
+        // Zwischenablage am Linux-Desktop automatisch abgleichen (nicht in Tests, nicht ohne Bildschirm)
+        #[cfg(target_os = "linux")]
+        if !loopback_only {
+            crate::clipsync::spawn(&inner);
+        }
         // Ablaufende Snap-Drop-Sendungen: fällige Dateien in den Papierkorb
         inner.drop.set_expire_days(inner.settings.drop_expire_days());
         let drop_expiry = {

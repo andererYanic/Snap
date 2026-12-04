@@ -172,3 +172,42 @@ async fn fremde_und_manipulierte_gegenstellen() {
     assert!(why.to_string().contains("unpaired"), "{why}");
     b.shutdown().await;
 }
+
+async fn bc(d: &Daemon, t: &str) -> Response {
+    d.request(Request::ClipboardBroadcast { text: t.into() }).await
+}
+
+/// Automatik: an alle eigenen Geräte, aber nur dort ankommend, wo es erlaubt ist; Empfangenes
+/// geht nicht zurück (Echo); Gleiches wird nicht doppelt gesendet; abschaltbar.
+#[tokio::test(flavor = "multi_thread")]
+async fn automatik_an_alle_ohne_echo() {
+    let tmp = tempfile::tempdir().unwrap();
+    let a = start(&tmp.path().join("a"), "A").await;
+    let b = start(&tmp.path().join("b"), "B").await;
+    let c = start(&tmp.path().join("c"), "C").await;
+    pair(&a, &b).await;
+    pair(&a, &c).await;
+    // B erlaubt A das Füllen, C nicht
+    grant(&b, "A").await;
+    let (mut sb, mut sc) = (b.subscribe(), c.subscribe());
+    let r = bc(&a, "Rezept: Pfannkuchen").await;
+    assert!(matches!(&r, Response::Success { message } if message == "Gesendet"), "{r:?}");
+    let (name, text) = next_clip(&mut sb, Duration::from_secs(5)).await.expect("B empfängt");
+    assert_eq!((name.as_str(), text.as_str()), ("A", "Rezept: Pfannkuchen"));
+    assert!(next_clip(&mut sc, Duration::from_millis(500)).await.is_none(), "C hat es nicht erlaubt");
+    // Gleicher Text: nicht noch einmal
+    let r = bc(&a, "Rezept: Pfannkuchen").await;
+    assert!(matches!(&r, Response::Success { message } if message == "Unverändert"), "{r:?}");
+    // Echo: B hat den Text gerade empfangen und schickt ihn nicht an alle zurück
+    let r = bc(&b, "Rezept: Pfannkuchen").await;
+    assert!(matches!(&r, Response::Success { message } if message == "Unverändert"), "{r:?}");
+    // Leer oder zu groß: nichts
+    assert!(matches!(bc(&a, "   ").await, Response::Success { message } if message == "Unverändert"));
+    assert!(matches!(bc(&a, &"x".repeat(70_000)).await, Response::Success { message } if message == "Unverändert"));
+    // Abgeschaltet: nichts mehr
+    let r = a.request(Request::SettingSet { key: "clipboard_auto".into(), value: Some(0) }).await;
+    assert!(!matches!(r, Response::Error { .. }), "{r:?}");
+    let r = bc(&a, "Neuer Text").await;
+    assert!(matches!(&r, Response::Success { message } if message == "Unverändert"), "{r:?}");
+    assert!(next_clip(&mut sb, Duration::from_millis(500)).await.is_none());
+}

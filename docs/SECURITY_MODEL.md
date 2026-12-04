@@ -418,3 +418,18 @@ entscheidet für sich, was das andere bei ihm darf (Bestätigen bzw. Beitreten),
   Papierkorb aus der Ferne, kein endgültiges Löschen, Snap-Daten geschützt, Entziehen sperrt sofort,
   keine Rechte für Fremde).
 
+## Zwischenablage automatisch (2026-12-04)
+
+Entscheidung des Nutzers: Was kopiert wird, geht sofort an alle eigenen Geräte – auch als vertraulich
+markierte Einträge (Passwörter). Einstellung `clipboard_auto` (Standard an).
+
+- Ankommen tut der Text nur bei Geräten, die das Recht `clipboard.write` vergeben haben (Teil des
+  Vollzugriffs oder einzeln „Zwischenablage füllen“); alle anderen lehnen vor dem Lesen ab.
+- Übertragung Ende-zu-Ende verschlüsselt (QUIC/TLS), nie protokolliert, nie auf die Platte geschrieben.
+- Echo-Schutz (Prüfsumme des zuletzt abgeglichenen Textes), Drosselung beim Empfänger je Gerät.
+- Linux-Desktop: eigener Thread im Dienst (Wayland-Data-Control bzw. X11), legt Empfangenes direkt in
+  die Zwischenablage. Android: liest nur beim Öffnen der App (Systemgrenze seit Android 10).
+- Risiko: Kopierte Passwörter landen auf allen Geräten mit Erlaubnis; wer eines davon entsperrt in der
+  Hand hat, kann sie dort einfügen.
+- Tests: `core/tests/clipboard.rs::automatik_an_alle_ohne_echo`.
+

@@ -180,6 +180,7 @@ pub fn required_capability(req: &Request) -> Capability {
         // Snap Drop: nur lokal (liest beliebige eigene Dateien zum Senden, steuert die Sichtbarkeit).
         | Request::Drop(_)
         | Request::ClipboardSend { .. }
+        | Request::ClipboardBroadcast { .. }
         | Request::Ring { .. }
         | Request::RingStop
         | Request::ContentSearch { .. }

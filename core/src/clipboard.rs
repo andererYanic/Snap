@@ -55,6 +55,9 @@ struct ClipReply {
 pub struct ClipState {
     recent: Mutex<HashMap<String, Vec<Instant>>>,
     pending: Mutex<Option<(String, String, Instant)>>,
+    /// Prüfsumme der zuletzt abgeglichenen Zwischenablage (gesendet oder empfangen): verhindert,
+    /// dass Empfangenes sofort wieder an alle zurückgeht (Echo zwischen den Geräten).
+    last: Mutex<Option<[u8; 32]>>,
 }
 
 impl ClipState {
@@ -66,6 +69,17 @@ impl ClipState {
             return false;
         }
         v.push(Instant::now());
+        true
+    }
+
+    /// Merkt sich `text` als abgeglichen. `true`, wenn er neu ist (also gesendet werden soll).
+    pub(crate) fn note(&self, text: &str) -> bool {
+        let h = *blake3::hash(text.as_bytes()).as_bytes();
+        let mut last = self.last.lock().unwrap_or_else(|e| e.into_inner());
+        if *last == Some(h) {
+            return false;
+        }
+        *last = Some(h);
         true
     }
 
@@ -133,6 +147,8 @@ async fn serve(inner: &Arc<DaemonInner>, peer: &str, conn: &Connection) -> Resul
         .unwrap_or_else(|| "Gerät".into());
     // Protokoll ohne Inhalt
     let _ = inner.db.audit(peer, "clipboard.write", None, true, None);
+    // Empfangenes nicht wieder an alle zurücksenden
+    inner.clipboard.note(&text);
     *inner.clipboard.pending.lock().unwrap_or_else(|e| e.into_inner()) =
         Some((name.clone(), text.clone(), Instant::now()));
     inner.db.events().emit(Event::ClipboardReceived { node_id: peer.to_string(), name, text });
@@ -154,6 +170,28 @@ fn accept_text(req: &ClipRequest) -> Option<String> {
 /// `None`, wenn sie abgewiesen würde.
 pub fn decode(bytes: &[u8]) -> Option<String> {
     serde_json::from_slice::<ClipRequest>(bytes).ok().as_ref().and_then(accept_text)
+}
+
+/// Automatik: neue Zwischenablage an alle gekoppelten Geräte senden (im Hintergrund, je Gerät
+/// unabhängig). Geräte ohne das Recht `clipboard.write` lehnen ab; das bleibt still. Der Text wird
+/// nie protokolliert. `false`, wenn nichts gesendet wurde (aus, leer, zu groß oder schon bekannt).
+pub(crate) fn broadcast(inner: &Arc<DaemonInner>, text: String) -> bool {
+    if !inner.settings.clipboard_auto()
+        || text.trim().is_empty()
+        || text.len() > MAX_TEXT
+        || !inner.clipboard.note(&text)
+    {
+        return false;
+    }
+    for d in inner.db.list_devices().unwrap_or_default() {
+        let (inner, text) = (inner.clone(), text.clone());
+        tokio::spawn(async move {
+            if let Err(e) = send(&inner, &d.node_id, text).await {
+                tracing::debug!("Zwischenablage nicht an {} gesendet: {:?}", d.name, crate::api::error::code_of(&e));
+            }
+        });
+    }
+    true
 }
 
 /// Text in die Zwischenablage eines eigenen Geräts legen.
