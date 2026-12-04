@@ -5,6 +5,7 @@ mod notify;
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use space_core::database::{AuditEntry, DeviceInfo, JobState, PeerInfo, PendingJob, RemoteFile, ShareInfo};
+use space_core::drop::{DropRequest, DropResponse};
 use space_core::events::Event;
 use space_core::fileops::jobs::FileOp;
 use space_core::fileops::ops::Conflict;
@@ -941,23 +942,25 @@ async fn run(cli: Cli) -> Result<ExitCode> {
                 },
             })
         }
-        Commands::Drop { action: None | Some(DropAction::Status) } => Request::DropStatus,
-        Commands::Drop { action: Some(DropAction::Visible { mode }) } => Request::DropSetVisibility {
-            mode: match mode.to_lowercase().as_str() {
-                "aus" | "off" => space_core::drop::Mode::Off,
-                "kontakte" | "contacts" => space_core::drop::Mode::Contacts,
-                "alle" | "everyone" => space_core::drop::Mode::Everyone,
-                _ => anyhow::bail!("Sichtbarkeit: aus, kontakte oder alle"),
-            },
-        },
+        Commands::Drop { action: None | Some(DropAction::Status) } => Request::Drop(DropRequest::DropStatus),
+        Commands::Drop { action: Some(DropAction::Visible { mode }) } => {
+            Request::Drop(DropRequest::DropSetVisibility {
+                mode: match mode.to_lowercase().as_str() {
+                    "aus" | "off" => space_core::drop::Mode::Off,
+                    "kontakte" | "contacts" => space_core::drop::Mode::Contacts,
+                    "alle" | "everyone" => space_core::drop::Mode::Everyone,
+                    _ => anyhow::bail!("Sichtbarkeit: aus, kontakte oder alle"),
+                },
+            })
+        }
         Commands::Drop { action: Some(DropAction::Nearby { wait }) } => {
-            send_request(&config.socket_path, &Request::DropBrowse { on: true }).await?;
+            send_request(&config.socket_path, &Request::Drop(DropRequest::DropBrowse { on: true })).await?;
             tokio::time::sleep(std::time::Duration::from_secs(wait.min(60))).await;
-            let r = send_request(&config.socket_path, &Request::DropNearby).await?;
-            let _ = send_request(&config.socket_path, &Request::DropBrowse { on: false }).await;
+            let r = send_request(&config.socket_path, &Request::Drop(DropRequest::DropNearby)).await?;
+            let _ = send_request(&config.socket_path, &Request::Drop(DropRequest::DropBrowse { on: false })).await;
             return Ok(print_response(r));
         }
-        Commands::Drop { action: Some(DropAction::Add { code }) } => Request::DropAddCode { code },
+        Commands::Drop { action: Some(DropAction::Add { code }) } => Request::Drop(DropRequest::DropAddCode { code }),
         Commands::Drop { action: Some(DropAction::Send { peer, files, expire }) } => {
             let paths = files.iter().map(|f| absolute(f)).collect::<Result<Vec<_>>>()?;
             let expire = match expire.as_deref() {
@@ -968,20 +971,22 @@ async fn run(cli: Cli) -> Result<ExitCode> {
                 Some(other) => anyhow::bail!("Frist '{other}' unbekannt – möglich: 1h, 1d, 7d"),
             };
             eprintln!("⏳ Warte auf Annahme beim Empfänger …");
-            Request::DropSend { peer, paths, text: None, expire }
+            Request::Drop(DropRequest::DropSend { peer, paths, text: None, expire })
         }
-        Commands::Drop { action: Some(DropAction::Offers) } => Request::DropOffers,
+        Commands::Drop { action: Some(DropAction::Offers) } => Request::Drop(DropRequest::DropOffers),
         Commands::Drop { action: Some(DropAction::Accept { id }) } => {
-            Request::DropRespond { id, accept: true, block: false }
+            Request::Drop(DropRequest::DropRespond { id, accept: true, block: false })
         }
         Commands::Drop { action: Some(DropAction::Decline { id, block }) } => {
-            Request::DropRespond { id, accept: false, block }
+            Request::Drop(DropRequest::DropRespond { id, accept: false, block })
         }
-        Commands::Drop { action: Some(DropAction::Contacts) } => Request::DropContacts,
-        Commands::Drop { action: Some(DropAction::Save { id }) } => Request::DropSaveContact { id },
-        Commands::Drop { action: Some(DropAction::Forget { key }) } => Request::DropRemoveContact { key },
-        Commands::Drop { action: Some(DropAction::Blocked) } => Request::DropBlocked,
-        Commands::Drop { action: Some(DropAction::Unblock { key }) } => Request::DropUnblock { key },
+        Commands::Drop { action: Some(DropAction::Contacts) } => Request::Drop(DropRequest::DropContacts),
+        Commands::Drop { action: Some(DropAction::Save { id }) } => Request::Drop(DropRequest::DropSaveContact { id }),
+        Commands::Drop { action: Some(DropAction::Forget { key }) } => {
+            Request::Drop(DropRequest::DropRemoveContact { key })
+        }
+        Commands::Drop { action: Some(DropAction::Blocked) } => Request::Drop(DropRequest::DropBlocked),
+        Commands::Drop { action: Some(DropAction::Unblock { key }) } => Request::Drop(DropRequest::DropUnblock { key }),
         Commands::Security => Request::SecurityOverview,
         Commands::Vault { action } => {
             use space_core::fileops::archive::Password as Pw;
@@ -1318,7 +1323,7 @@ async fn send_request(socket: &Path, req: &Request) -> Result<Response> {
 
 fn print_response(res: Response) -> ExitCode {
     match res {
-        Response::Success { message } => println!("✅ {message}"),
+        Response::Success { message } | Response::Drop(DropResponse::Success { message }) => println!("✅ {message}"),
         Response::Published { ticket, hash, file_name, already_shared } => {
             if already_shared {
                 println!("ℹ️  '{file_name}' war bereits freigegeben.");
@@ -1867,7 +1872,7 @@ fn print_response(res: Response) -> ExitCode {
                 println!("{:>4}  {:>10}  {}  {}", i + 1, size, e.deleted_at.replace('T', " "), e.original_path);
             }
         }
-        Response::DropStatus(st) => {
+        Response::Drop(DropResponse::DropStatus(st)) => {
             let mode = match st.mode {
                 space_core::drop::Mode::Off => "aus".to_string(),
                 space_core::drop::Mode::Contacts => "nur Kontakte".to_string(),
@@ -1882,7 +1887,7 @@ fn print_response(res: Response) -> ExitCode {
                 println!("   Code: {code}");
             }
         }
-        Response::DropNearby { peers } => {
+        Response::Drop(DropResponse::DropNearby { peers }) => {
             if peers.is_empty() {
                 println!("Niemand in der Nähe sichtbar.");
             }
@@ -1896,14 +1901,16 @@ fn print_response(res: Response) -> ExitCode {
                 );
             }
         }
-        Response::DropPeer(p) => println!(
+        Response::Drop(DropResponse::DropPeer(p)) => println!(
             "📱 {} {}  →  senden mit: space-daemon drop send {} <datei>…",
             p.name.as_deref().unwrap_or("?"),
             p.contact.as_deref().map(|c| format!("(Kontakt {c})")).unwrap_or_default(),
             p.id
         ),
-        Response::DropConnectInfo { info } => println!("{}", info.unwrap_or_else(|| "unsichtbar".into())),
-        Response::DropSent(r) => {
+        Response::Drop(DropResponse::DropConnectInfo { info }) => {
+            println!("{}", info.unwrap_or_else(|| "unsichtbar".into()))
+        }
+        Response::Drop(DropResponse::DropSent(r)) => {
             if r.ok {
                 println!("✅ Gesendet (Prüfcode {}).", r.code.unwrap_or_default());
                 println!("   Als Kontakt speichern: space-daemon drop save {}", r.id);
@@ -1912,7 +1919,7 @@ fn print_response(res: Response) -> ExitCode {
                 return ExitCode::FAILURE;
             }
         }
-        Response::DropOffers { offers } => {
+        Response::Drop(DropResponse::DropOffers { offers }) => {
             if offers.is_empty() {
                 println!("Keine offenen Angebote.");
             }
@@ -1930,10 +1937,10 @@ fn print_response(res: Response) -> ExitCode {
                 }
             }
         }
-        Response::DropPreview { png } => {
+        Response::Drop(DropResponse::DropPreview { png }) => {
             println!("{}", if png.is_some() { "Vorschau vorhanden" } else { "Keine Vorschau" })
         }
-        Response::DropContacts { contacts } => {
+        Response::Drop(DropResponse::DropContacts { contacts }) => {
             if contacts.is_empty() {
                 println!("Noch keine Kontakte.");
             }
@@ -1941,18 +1948,20 @@ fn print_response(res: Response) -> ExitCode {
                 println!("👤 {:<24} {}  zuletzt {}  {}", c.name, c.fingerprint, fmt_time(c.last_seen), c.key);
             }
         }
-        Response::DropContact(c) => println!("👤 Kontakt {} gespeichert ({}).", c.name, c.fingerprint),
+        Response::Drop(DropResponse::DropContact(c)) => {
+            println!("👤 Kontakt {} gespeichert ({}).", c.name, c.fingerprint)
+        }
         // Inhalt der Zwischenablage nie im Terminal zeigen
         Response::ClipboardPending { name, .. } => match name {
             Some(n) => println!("📋 Zwischenablage von '{n}' liegt bereit."),
             None => println!("📋 Nichts bereit."),
         },
-        Response::DropHistory { items } => {
+        Response::Drop(DropResponse::DropHistory { items }) => {
             for i in items {
                 println!("📥 {} · {} · {} Datei(en)", i.peer, i.kind, i.count);
             }
         }
-        Response::DropBlocked { blocked } => {
+        Response::Drop(DropResponse::DropBlocked { blocked }) => {
             if blocked.is_empty() {
                 println!("Niemand gesperrt.");
             }
@@ -1970,10 +1979,10 @@ fn print_response(res: Response) -> ExitCode {
                 );
             }
         }
-        Response::DropHotspot(h) => {
+        Response::Drop(DropResponse::DropHotspot(h)) => {
             println!("📶 {} möchte {} Dateien ({}) senden", h.name, h.files, human_size(h.total))
         }
-        Response::DropHotspotRequest { data } => println!("{data}"),
+        Response::Drop(DropResponse::DropHotspotRequest { data }) => println!("{data}"),
         Response::Error { message, .. } => {
             eprintln!("❌ {message}");
             return ExitCode::FAILURE;

@@ -5,7 +5,6 @@
 
 pub mod auth;
 pub mod devices;
-pub mod drop_api;
 pub mod error;
 pub mod explorer;
 pub mod fileops;
@@ -223,36 +222,7 @@ pub(crate) async fn handle_request(
             message: "Sicherung von diesem Gerät entfernt (Daten am Ziel bleiben).".into(),
         }),
         Request::LinkList => crate::links::list(inner).map(|(items, base_url)| Response::Links { items, base_url }),
-        Request::DropStatus
-        | Request::DropSetVisibility { .. }
-        | Request::DropBrowse { .. }
-        | Request::DropNearby
-        | Request::DropAddCode { .. }
-        | Request::DropAddPeer { .. }
-        | Request::DropConnectInfo
-        | Request::DropRefresh
-        | Request::DropSend { .. }
-        | Request::DropOffers
-        | Request::DropRespond { .. }
-        | Request::DropPreview { .. }
-        | Request::DropContacts
-        | Request::DropSaveContact { .. }
-        | Request::DropRemoveContact { .. }
-        | Request::DropRenameContact { .. }
-        | Request::DropSetName { .. }
-        | Request::DropBlocked
-        | Request::DropUnblock { .. }
-        | Request::DropHotspotParse { .. }
-        | Request::DropHotspotAccept { .. }
-        | Request::DropHotspotRequest { .. }
-        | Request::DropWakeExport { .. }
-        | Request::DropSetRemote { .. }
-        | Request::DropCancel { .. }
-        | Request::DropHistory
-        | Request::DropHistoryClear
-        | Request::DropContactRemote { .. }
-        | Request::DropSendContact { .. }
-        | Request::DropBackground { .. } => drop_api::handle(inner, req).await,
+        Request::Drop(r) => snap_drop::api::handle(&inner.drop, r).await.map(Response::Drop),
         Request::LinkRevoke { id } => crate::links::revoke(inner, &id).await.map(Response::Link),
         Request::UploadRuleList => inner.db.upload_rules().map(|rules| Response::UploadRules { rules }),
         Request::UploadRuleRemove { id } => match inner.db.remove_upload_rule(id) {
@@ -391,22 +361,7 @@ fn request_name(req: &Request) -> Option<&'static str> {
         Request::LinkSetup(_) => "link.setup",
         Request::LinkCreate { .. } => "link.create",
         Request::LinkList => "link.list",
-        Request::DropStatus => "drop.status",
-        Request::DropSetVisibility { .. } => "drop.visibility",
-        Request::DropBrowse { .. } => "drop.browse",
-        Request::DropNearby => "drop.nearby",
-        Request::DropAddCode { .. } => "drop.add_code",
-        Request::DropAddPeer { .. } => "drop.add_peer",
-        Request::DropConnectInfo => "drop.connect_info",
-        Request::DropRefresh => "drop.refresh",
-        Request::DropSend { .. } => "drop.send",
-        Request::DropOffers => "drop.offers",
-        Request::DropRespond { .. } => "drop.respond",
-        Request::DropPreview { .. } => "drop.preview",
-        Request::DropContacts => "drop.contacts",
-        Request::DropWakeExport { .. } => "drop.wake_export",
-        Request::DropSetRemote { .. } => "drop.remote",
-        Request::DropCancel { .. } => "drop.cancel",
+        Request::Drop(r) => r.label(),
         Request::ClipboardSend { .. } => "clipboard.send",
         Request::Ring { .. } => "device.ring",
         Request::RingStop => "device.ring_stop",
@@ -429,20 +384,6 @@ fn request_name(req: &Request) -> Option<&'static str> {
         Request::PairConfirm { .. } => "pair.confirm",
         Request::ShareAll { .. } => "share.all",
         Request::ClipboardPending => "clipboard.pending",
-        Request::DropHistory => "drop.history",
-        Request::DropHistoryClear => "drop.history.clear",
-        Request::DropContactRemote { .. } => "drop.contact_remote",
-        Request::DropSendContact { .. } => "drop.send_contact",
-        Request::DropBackground { .. } => "drop.background",
-        Request::DropSaveContact { .. } => "drop.contact.save",
-        Request::DropRemoveContact { .. } => "drop.contact.remove",
-        Request::DropRenameContact { .. } => "drop.contact.rename",
-        Request::DropSetName { .. } => "drop.name",
-        Request::DropBlocked => "drop.blocked",
-        Request::DropUnblock { .. } => "drop.unblock",
-        Request::DropHotspotParse { .. } => "drop.hotspot.parse",
-        Request::DropHotspotAccept { .. } => "drop.hotspot.accept",
-        Request::DropHotspotRequest { .. } => "drop.hotspot.request",
         Request::LinkRevoke { .. } => "link.revoke",
         Request::SpaceUsage { .. } => "space.usage",
         Request::Duplicates { .. } => "duplicates",

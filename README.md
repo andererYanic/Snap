@@ -24,7 +24,11 @@ Jede neue Version erscheint dort automatisch (APK, Linux-Dienst, Flatpak, Prüfs
   aktuellen glibc-Distributionen wie Arch, Fedora, Debian, Ubuntu) oder selbst bauen (unten).
 
 Prüfen der Downloads (Prüfsumme, Herkunftsnachweis, APK-Zertifikat):
-[`docs/RELEASES.md`](docs/RELEASES.md).
+[`docs/RELEASES.md`](docs/RELEASES.md). Fingerabdruck des APK-Zertifikats (`CN=Snap`, SHA-256):
+
+```
+3a:b5:ca:ac:eb:ca:89:1f:ea:37:48:96:23:7c:29:54:28:1c:87:21:cd:12:ee:da:ad:ad:07:19:bf:e5:d0:fb
+```
 
 ## Schnellstart (aus dem Quellcode)
 

@@ -3,6 +3,7 @@
 //! „Annehmen“/„Ablehnen“ direkt in der Mitteilung. Ohne Sitzungsbus (z. B. auf einem Server)
 //! passiert einfach nichts.
 
+use space_core::drop::DropRequest;
 use space_core::events::Event;
 use space_core::ipc::Request;
 use space_core::Daemon;
@@ -189,7 +190,7 @@ async fn serve(daemon: Daemon) -> anyhow::Result<()> {
                     "decline" => false,
                     _ => continue,
                 };
-                let _ = daemon.request(Request::DropRespond { id, accept, block: false }).await;
+                let _ = daemon.request(Request::Drop(DropRequest::DropRespond { id, accept, block: false })).await;
             }
         }
     }

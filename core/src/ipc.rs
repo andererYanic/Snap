@@ -450,71 +450,6 @@ pub enum Request {
         password: Option<String>,
     },
     LinkList,
-    /// Snap Drop: Stand (Sichtbarkeit, Name, Fingerabdruck, Code).
-    DropStatus,
-    DropSetVisibility {
-        mode: crate::drop::Mode,
-    },
-    /// Suche nach Geräten in der Nähe (mDNS) starten oder stoppen.
-    DropBrowse {
-        on: bool,
-    },
-    DropNearby,
-    /// Gerät per Code (QR/Abtippen) hinzufügen und abfragen.
-    DropAddCode {
-        code: String,
-    },
-    /// Verbindungsdaten aus Bluetooth (Base64) übernehmen.
-    DropAddPeer {
-        info: String,
-    },
-    /// Eigene Verbindungsdaten für Bluetooth (Base64), solange sichtbar.
-    DropConnectInfo,
-    /// Sitzung neu starten (nach einem Netzwechsel, z. B. Hotspot-Beitritt); neue Verbindungsdaten.
-    DropRefresh,
-    /// Dateien senden (antwortet nach dem Ende der Übertragung).
-    DropSend {
-        peer: String,
-        #[serde(default)]
-        paths: Vec<PathBuf>,
-        /// Geteilter Text oder Link (statt oder zusätzlich zu Dateien).
-        #[serde(default)]
-        text: Option<String>,
-        /// Vorschlag: beim Empfänger nach so vielen Sekunden in den Papierkorb (3600, 86400, 604800).
-        #[serde(default)]
-        expire: Option<u32>,
-    },
-    DropOffers,
-    DropRespond {
-        id: u64,
-        accept: bool,
-        #[serde(default)]
-        block: bool,
-    },
-    /// Vorschaubild eines Angebots (PNG, Base64).
-    DropPreview {
-        id: u64,
-    },
-    DropContacts,
-    DropSaveContact {
-        id: u64,
-    },
-    DropRemoveContact {
-        key: String,
-    },
-    /// Kontakt lokal umbenennen (`None` = Name des Geräts).
-    DropRenameContact {
-        key: String,
-        alias: Option<String>,
-    },
-    /// Eigenen Anzeigenamen setzen (`None` = Gerätename).
-    DropSetName {
-        name: Option<String>,
-    },
-    DropBlocked,
-    DropUnblock {
-        key: String,
-    },
     /// „Alle Dateien“ dieses Geräts für alle gekoppelten Geräte sichtbar machen (oder nicht mehr).
     /// Ausgenommen: App-Daten, versteckte Ordner und Snap-eigene Ordner.
     ShareAll {
@@ -591,60 +526,6 @@ pub enum Request {
     },
     VaultRemove {
         id: String,
-    },
-    /// Laufende Übertragung oder offenes Angebot abbrechen.
-    DropCancel {
-        id: u64,
-    },
-    /// Zuletzt empfangene Sendungen.
-    DropHistory,
-    /// Verlauf löschen (die Dateien bleiben).
-    DropHistoryClear,
-    /// Von überall empfangen (nur Kontakte) ein- oder ausschalten.
-    DropSetRemote {
-        enabled: bool,
-    },
-    /// Darf ein Kontakt von überall senden?
-    DropContactRemote {
-        key: String,
-        ok: bool,
-    },
-    /// An einen gespeicherten Kontakt senden, egal wo er ist.
-    DropSendContact {
-        contact: String,
-        #[serde(default)]
-        paths: Vec<PathBuf>,
-        #[serde(default)]
-        text: Option<String>,
-        #[serde(default)]
-        expire: Option<u32>,
-    },
-    /// Weck-Schlüssel der Kontakte in eine private Datei (0600) im Datenordner schreiben und bei
-    /// jeder Kontaktänderung aktuell halten (`enable`) bzw. löschen. Nur für das Wecken im
-    /// Hintergrund auf Android – die Schlüssel gehen nie über die API.
-    DropWakeExport {
-        enable: bool,
-    },
-    /// Im Hintergrund kurz empfangsbereit sein (`secs` = 0 beendet das). Ändert die gespeicherte
-    /// Sichtbarkeit nicht. Mit `everyone` wird ein noch laufendes „Alle“-Fenster fortgesetzt.
-    DropBackground {
-        secs: u32,
-        #[serde(default)]
-        everyone: bool,
-    },
-    /// Offline-Weg: Kurzanfrage (Base64) aus Bluetooth prüfen.
-    DropHotspotParse {
-        data: String,
-    },
-    /// Offline-Weg: Kurzanfrage angenommen.
-    DropHotspotAccept {
-        data: String,
-    },
-    /// Offline-Weg (Sender): Kurzanfrage für einen eben geöffneten Hotspot bauen.
-    DropHotspotRequest {
-        ssid: String,
-        passphrase: String,
-        paths: Vec<PathBuf>,
     },
     /// Link widerrufen (ID-Präfix); löscht die verschlüsselte Kopie.
     LinkRevoke {
@@ -724,6 +605,10 @@ pub enum Request {
     BackupRemove {
         id: String,
     },
+    /// Snap Drop (Befehle aus der Bibliothek `snap-drop`, gleiche JSON-Form wie bisher, z. B.
+    /// `"DropStatus"`). Muss die letzte Variante bleiben (unmarkiert).
+    #[serde(untagged)]
+    Drop(snap_drop::api::DropRequest),
 }
 
 /// Eine angehaltene Fernoperation, die auf Bestätigung wartet.
@@ -916,42 +801,11 @@ pub enum Response {
     TimelineMonths {
         months: Vec<crate::photos::MonthCount>,
     },
-    DropStatus(crate::drop::DropStatus),
-    DropNearby {
-        peers: Vec<crate::drop::NearbyPeer>,
-    },
-    DropPeer(crate::drop::NearbyPeer),
-    /// Base64; `None`, solange unsichtbar.
-    DropConnectInfo {
-        info: Option<String>,
-    },
-    DropSent(crate::drop::SendResult),
-    DropOffers {
-        offers: Vec<crate::drop::IncomingOffer>,
-    },
-    DropPreview {
-        png: Option<String>,
-    },
-    DropContacts {
-        contacts: Vec<crate::drop::ContactInfo>,
-    },
-    DropContact(crate::drop::ContactInfo),
     ClipboardPending {
         name: Option<String>,
         text: Option<String>,
     },
-    DropHistory {
-        items: Vec<crate::drop::HistoryItem>,
-    },
 
-    DropBlocked {
-        blocked: Vec<crate::drop::BlockedSender>,
-    },
-    DropHotspot(crate::drop::HotspotOffer),
-    /// Base64-Kurzanfrage für Bluetooth.
-    DropHotspotRequest {
-        data: String,
-    },
     Links {
         items: Vec<crate::links::LinkInfo>,
         /// Worker-Adresse (`None` = noch nicht eingerichtet).
@@ -992,6 +846,9 @@ pub enum Response {
         code: ErrorCode,
         message: String,
     },
+    /// Antworten auf Drop-Befehle (gleiche JSON-Form wie bisher). Muss die letzte Variante bleiben.
+    #[serde(untagged)]
+    Drop(snap_drop::api::DropResponse),
 }
 
 impl Response {
