@@ -354,7 +354,13 @@ pub async fn pair_join(app: AppHandle, d: State<'_, Daemon>, code: String) -> Ui
 /// Vollzugriff eines gekoppelten Geräts ein- oder ausschalten (Einschalten nur nach Rückfrage
 /// im nativen Dialog).
 #[tauri::command]
-pub async fn pair_full_access(app: AppHandle, d: State<'_, Daemon>, device: String, name: String, enable: bool) -> UiResult<Value> {
+pub async fn pair_full_access(
+    app: AppHandle,
+    d: State<'_, Daemon>,
+    device: String,
+    name: String,
+    enable: bool,
+) -> UiResult<Value> {
     if device.len() > 128 {
         return Err(UiError::new("InvalidInput", "Ungültiges Gerät."));
     }

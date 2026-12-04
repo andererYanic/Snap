@@ -71,7 +71,10 @@ async fn upload_rights_limits_and_attacks() {
         other => panic!("{other:?}"),
     };
     a.confirm_next_pairing();
-    assert!(matches!(b.request(Request::PairJoin { code: code_inv, full_access: false }).await, Response::Paired { .. }));
+    assert!(matches!(
+        b.request(Request::PairJoin { code: code_inv, full_access: false }).await,
+        Response::Paired { .. }
+    ));
     a.request(Request::ShareAdd { path: share.clone(), name: Some("Fotos".into()), devices: None }).await;
     let share = std::fs::canonicalize(&share).unwrap();
     let photo = tmp.path().join("IMG_0001.jpg");

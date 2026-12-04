@@ -269,7 +269,10 @@ async fn security_invite_codes() {
 
     // Der echte Code funktioniert danach noch (falsche Versuche verbrauchen ihn nicht) …
     host.confirm_next_pairing();
-    assert!(matches!(g1.request(Request::PairJoin { code: code.clone(), full_access: false }).await, Response::Paired { .. }));
+    assert!(matches!(
+        g1.request(Request::PairJoin { code: code.clone(), full_access: false }).await,
+        Response::Paired { .. }
+    ));
     // … aber nur einmal
     let msg = err(g2.request(Request::PairJoin { code: code.clone(), full_access: false }).await);
     assert!(msg.contains("Keine aktive Einladung"), "Zweitnutzung: {msg}");
