@@ -27,6 +27,31 @@ async fn confirm(app: &AppHandle, title: String, text: String, ok: String) -> bo
     .unwrap_or(false)
 }
 
+/// Frage mit zwei eigenen Knöpfen (`yes` ist vorausgewählt); `true` = `yes`.
+async fn choose(app: &AppHandle, title: String, text: String, yes: String, no: String) -> bool {
+    let app = app.clone();
+    tokio::task::spawn_blocking(move || {
+        app.dialog()
+            .message(text)
+            .title(title)
+            .kind(MessageDialogKind::Info)
+            .buttons(MessageDialogButtons::OkCancelCustom(yes, no))
+            .blocking_show()
+    })
+    .await
+    .unwrap_or(false)
+}
+
+/// Vollzugriff fragen (Entscheidung 2026-12-04: vorausgewählt, abwählbar) – im nativen Dialog,
+/// damit eine manipulierte Web-Ansicht ihn nicht selbst vergeben kann.
+async fn ask_full_access(app: &AppHandle, name: &str) -> bool {
+    let text = tr(
+        "Darf „{name}“ alle Dateien dieses Geräts lesen, bearbeiten und löschen? Gelöschtes landet im Papierkorb; Snaps eigene Daten und der Tresor bleiben geschützt. Unter „Geräte“ jederzeit änderbar.",
+        &[("name", &short_text(name, 64))],
+    );
+    choose(app, tr("Vollzugriff geben?", &[]), text, tr("Vollzugriff", &[]), tr("Nur lesen", &[])).await
+}
+
 fn cancelled() -> UiError {
     UiError::new("Cancelled", "Abgebrochen.")
 }
@@ -311,11 +336,38 @@ pub async fn pair_invite_wait(d: State<'_, Daemon>) -> UiResult<Value> {
 /// Mit dem Code eines anderen Geräts koppeln. Der Nutzer hat den Code selbst eingegeben; die
 /// Kopplung gibt dem anderen Gerät noch keine Rechte (die werden einzeln gewährt).
 #[tauri::command]
-pub async fn pair_join(d: State<'_, Daemon>, code: String) -> UiResult<Value> {
+pub async fn pair_join(app: AppHandle, d: State<'_, Daemon>, code: String) -> UiResult<Value> {
     if code.len() > 4096 {
         return Err(UiError::new("InvalidInput", "Code zu lang."));
     }
-    d.request(Request::PairJoin { code: code.trim().to_string() }).await
+    let res = d.request(Request::PairJoin { code: code.trim().to_string(), full_access: false }).await?;
+    // Erst nach erfolgreicher Kopplung fragen (Name des anderen Geräts ist dann bekannt)
+    if let Some(node) = res.pointer("/device/node_id").and_then(|v| v.as_str()) {
+        let name = res.pointer("/device/name").and_then(|v| v.as_str()).unwrap_or("Gerät").to_string();
+        if ask_full_access(&app, &name).await {
+            d.request(Request::PairFullAccess { device: node.to_string(), enable: true }).await?;
+        }
+    }
+    Ok(res)
+}
+
+/// Vollzugriff eines gekoppelten Geräts ein- oder ausschalten (Einschalten nur nach Rückfrage
+/// im nativen Dialog).
+#[tauri::command]
+pub async fn pair_full_access(
+    app: AppHandle,
+    d: State<'_, Daemon>,
+    device: String,
+    name: String,
+    enable: bool,
+) -> UiResult<Value> {
+    if device.len() > 128 {
+        return Err(UiError::new("InvalidInput", "Ungültiges Gerät."));
+    }
+    if enable && !ask_full_access(&app, &name).await {
+        return Err(cancelled());
+    }
+    d.request(Request::PairFullAccess { device, enable }).await
 }
 
 #[tauri::command]
@@ -778,7 +830,8 @@ pub async fn pair_confirm_prompt(app: AppHandle, d: State<'_, Daemon>, name: Str
         &[("name", &short_text(&name, 64)), ("code", &code)],
     );
     let accept = confirm(&app, tr("Gerät koppeln?", &[]), text, tr("Bestätigen", &[])).await;
-    d.request(Request::PairConfirm { accept }).await
+    let full_access = accept && ask_full_access(&app, &name).await;
+    d.request(Request::PairConfirm { accept, full_access }).await
 }
 
 /// Freigaben dieses Geräts (nur zum Anzeigen).

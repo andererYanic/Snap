@@ -59,7 +59,7 @@ async fn gleicher_code_und_erst_nach_bestaetigung() {
     let code = invite(&host).await;
     let join = {
         let g = guest.clone();
-        tokio::spawn(async move { g.request(Request::PairJoin { code }).await })
+        tokio::spawn(async move { g.request(Request::PairJoin { code, full_access: false }).await })
     };
     let (host_code, name) = wait_for(&mut hs, |e| {
         if let Event::PairConfirm { code, name } = e {
@@ -75,11 +75,17 @@ async fn gleicher_code_und_erst_nach_bestaetigung() {
     assert_eq!(name, "Handy");
     // Vor der Bestätigung ist niemand gekoppelt
     assert_eq!((devices(&host).await, devices(&guest).await), (0, 0));
-    assert!(matches!(host.request(Request::PairConfirm { accept: true }).await, Response::Success { .. }));
+    assert!(matches!(
+        host.request(Request::PairConfirm { accept: true, full_access: false }).await,
+        Response::Success { .. }
+    ));
     assert!(matches!(join.await.unwrap(), Response::Paired { .. }));
     assert_eq!((devices(&host).await, devices(&guest).await), (1, 1));
     // Ohne wartende Anfrage gibt es nichts zu bestätigen
-    assert!(matches!(host.request(Request::PairConfirm { accept: true }).await, Response::Error { .. }));
+    assert!(matches!(
+        host.request(Request::PairConfirm { accept: true, full_access: false }).await,
+        Response::Error { .. }
+    ));
     host.shutdown().await;
     guest.shutdown().await;
 }
@@ -95,16 +101,19 @@ async fn abgefangener_code_nutzt_ohne_bestaetigung_nichts() {
     let join = {
         let m = mallory.clone();
         let c = code.clone();
-        tokio::spawn(async move { m.request(Request::PairJoin { code: c }).await })
+        tokio::spawn(async move { m.request(Request::PairJoin { code: c, full_access: false }).await })
     };
     wait_for(&mut hs, |e| matches!(e, Event::PairConfirm { .. }).then_some(())).await;
     // Der Nutzer sieht einen Code, der nicht zu seinem Gerät passt, und lehnt ab
-    assert!(matches!(host.request(Request::PairConfirm { accept: false }).await, Response::Success { .. }));
+    assert!(matches!(
+        host.request(Request::PairConfirm { accept: false, full_access: false }).await,
+        Response::Success { .. }
+    ));
     let r = join.await.unwrap();
     assert!(matches!(&r, Response::Error { message, .. } if message.contains("nicht bestätigt")), "{r:?}");
     assert_eq!((devices(&host).await, devices(&mallory).await), (0, 0), "niemand gekoppelt");
     // Der Code ist verbraucht – auch ein zweiter Versuch hilft nicht
-    let r = mallory.request(Request::PairJoin { code }).await;
+    let r = mallory.request(Request::PairJoin { code, full_access: false }).await;
     assert!(matches!(r, Response::Error { .. }), "{r:?}");
     assert_eq!(devices(&host).await, 0);
     host.shutdown().await;

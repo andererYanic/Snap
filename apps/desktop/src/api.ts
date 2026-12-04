@@ -224,6 +224,8 @@ export const api3 = {
   pairInvite: () => invoke<{ code: string; expires_at: number }>("pair_invite"),
   pairInviteWait: () => invoke<{ device: Device }>("pair_invite_wait"),
   pairJoin: (code: string) => invoke<{ device: Device }>("pair_join", { code }),
+  /** Vollzugriff ein/aus (Einschalten fragt im nativen Dialog nach). */
+  pairFullAccess: (device: string, name: string, enable: boolean) => invoke<unknown>("pair_full_access", { device, name, enable }),
   pairRemove: (device: string, name: string) => invoke<unknown>("pair_remove", { device, name }),
   pairGrant: (device: string, name: string, capability: string, folder: string | null) =>
     invoke<unknown>("pair_grant", { device, name, capability, folder }),

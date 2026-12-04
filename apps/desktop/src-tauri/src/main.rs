@@ -112,6 +112,7 @@ fn main() {
             commands::pair_invite,
             commands::pair_invite_wait,
             commands::pair_join,
+            commands::pair_full_access,
             commands::pair_remove,
             commands::pair_grant,
             commands::pair_revoke,

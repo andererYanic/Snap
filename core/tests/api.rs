@@ -63,7 +63,7 @@ async fn version_mismatch_is_reported_with_code() {
         Response::Error { code, .. } => assert_eq!(code, ErrorCode::InvalidInput),
         other => panic!("{other:?}"),
     }
-    match call(&d, Request::PairJoin { code: "kaputt".into() }).await {
+    match call(&d, Request::PairJoin { code: "kaputt".into(), full_access: false }).await {
         Response::Error { code, .. } => assert_eq!(code, ErrorCode::InvalidInput),
         other => panic!("{other:?}"),
     }
@@ -96,7 +96,7 @@ async fn subscribe_streams_live_events_across_devices() {
         other => panic!("{other:?}"),
     };
     a.confirm_next_pairing();
-    assert!(matches!(call(&b, Request::PairJoin { code }).await, Response::Paired { .. }));
+    assert!(matches!(call(&b, Request::PairJoin { code, full_access: false }).await, Response::Paired { .. }));
     let paired = wait_event(&mut sub, |e| matches!(e, Event::DevicePaired { .. })).await;
     assert_eq!(paired, Event::DevicePaired { node_id: a.node_id(), name: "A".into() });
     wait_event(&mut sub, |e| matches!(e, Event::RemoteCatalogChanged { new_entries } if *new_entries >= 1)).await;
@@ -154,7 +154,7 @@ mod permissions {
             Request::Sync,
             Request::PairInvite,
             Request::PairInviteWait,
-            Request::PairJoin { code: "x".into() },
+            Request::PairJoin { code: "x".into(), full_access: false },
             Request::PairList,
             Request::PairRemove { device: "x".into() },
             Request::PairGrant { device: "x".into(), capability: "files.read".into(), folder: None },
@@ -224,7 +224,7 @@ mod permissions {
             other => panic!("{other:?}"),
         };
         a.confirm_next_pairing();
-        assert!(matches!(b.request(Request::PairJoin { code }).await, Response::Paired { .. }));
+        assert!(matches!(b.request(Request::PairJoin { code, full_access: false }).await, Response::Paired { .. }));
         let b_id = b.node_id();
         let paired = Caller::Device(b_id.clone());
         let stranger = Caller::Device("f".repeat(64));
@@ -285,7 +285,7 @@ mod permissions {
             other => panic!("{other:?}"),
         };
         a.confirm_next_pairing();
-        assert!(matches!(b.request(Request::PairJoin { code }).await, Response::Paired { .. }));
+        assert!(matches!(b.request(Request::PairJoin { code, full_access: false }).await, Response::Paired { .. }));
         let shared = tmp.path().join("geteilt");
         std::fs::create_dir_all(&shared).unwrap();
         let grant = |cap: &str, folder: Option<PathBuf>| Request::PairGrant {

@@ -25,7 +25,7 @@ async fn pair(host: &Daemon, guest: &Daemon) {
         other => panic!("{other:?}"),
     };
     host.confirm_next_pairing();
-    assert!(matches!(guest.request(Request::PairJoin { code }).await, Response::Paired { .. }));
+    assert!(matches!(guest.request(Request::PairJoin { code, full_access: false }).await, Response::Paired { .. }));
 }
 
 async fn share(d: &Daemon, path: &Path, name: &str) {
