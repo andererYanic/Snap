@@ -241,8 +241,12 @@ impl Config {
             directories::BaseDirs::new().map(|b| b.home_dir().join("Snap")).unwrap_or_else(|| data_dir.join("pinned"))
         });
 
-        let trash_dir =
-            directories::BaseDirs::new().map(|b| b.data_dir().join("Trash")).unwrap_or_else(|| data_dir.join("Trash"));
+        let trash_dir = home_trash_dir(
+            std::env::var_os("HOST_XDG_DATA_HOME").map(PathBuf::from),
+            std::env::var_os("FLATPAK_ID").is_some(),
+            directories::BaseDirs::new().map(|b| (b.home_dir().to_path_buf(), b.data_dir().to_path_buf())),
+        )
+        .unwrap_or_else(|| data_dir.join("Trash"));
         Ok(Self {
             data_dir,
             socket_path,
@@ -335,6 +339,21 @@ fn hostname() -> String {
 fn project_dirs() -> Result<directories::ProjectDirs> {
     directories::ProjectDirs::from("", "", APP_NAME)
         .context("Home-Verzeichnis konnte nicht ermittelt werden (ist $HOME gesetzt?)")
+}
+
+/// Home-Papierkorb (`$XDG_DATA_HOME/Trash`). Im Flatpak ist `$XDG_DATA_HOME` der App-eigene
+/// Ordner unter `~/.var/app/…` – ein eigener Einhängepunkt, in den sich Dateien aus dem
+/// Home-Ordner nicht umbenennen lassen (EXDEV). Dort gilt daher der Papierkorb des Systems
+/// (`$HOST_XDG_DATA_HOME/Trash`, sonst `~/.local/share/Trash`), den auch andere Dateimanager zeigen.
+fn home_trash_dir(host_data: Option<PathBuf>, flatpak: bool, base: Option<(PathBuf, PathBuf)>) -> Option<PathBuf> {
+    let (home, data) = base?;
+    if let Some(h) = host_data.filter(|h| h.is_absolute()) {
+        return Some(h.join("Trash"));
+    }
+    if flatpak {
+        return Some(home.join(".local/share/Trash"));
+    }
+    Some(data.join("Trash"))
 }
 
 fn env_path(var: &str) -> Option<PathBuf> {
@@ -469,5 +488,24 @@ mod tests {
         let p = expand_tilde(PathBuf::from("~/foo"));
         assert!(!p.starts_with("~"));
         assert!(p.ends_with("foo"));
+    }
+
+    #[test]
+    fn papierkorb_im_flatpak_ist_der_des_systems() {
+        let base = Some((PathBuf::from("/home/a"), PathBuf::from("/home/a/.var/app/de.snap.desktop/data")));
+        assert_eq!(
+            home_trash_dir(None, false, base.clone()),
+            Some(PathBuf::from("/home/a/.var/app/de.snap.desktop/data/Trash"))
+        );
+        assert_eq!(home_trash_dir(None, true, base.clone()), Some(PathBuf::from("/home/a/.local/share/Trash")));
+        assert_eq!(
+            home_trash_dir(Some(PathBuf::from("/home/a/.daten")), true, base.clone()),
+            Some(PathBuf::from("/home/a/.daten/Trash"))
+        );
+        // Relative Angaben aus der Umgebung werden ignoriert
+        assert_eq!(
+            home_trash_dir(Some(PathBuf::from("rel")), true, base),
+            Some(PathBuf::from("/home/a/.local/share/Trash"))
+        );
     }
 }

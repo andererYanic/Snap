@@ -18,7 +18,7 @@ Stand: 2026-11-05 · Gilt für Daemon, CLI und Protokolle in diesem Repository.
 |---|---|---|
 | Lokaler Benutzer (gleiche uid) | voll | alles über den IPC-Socket |
 | Andere lokale Benutzer | keines | nichts – Socket-Ordner 0700, Socket 0600, `SO_PEERCRED` |
-| Gekoppeltes Gerät | begrenzt | nur gewährte Rechte; Standard `catalog.read` |
+| Gekoppeltes Gerät | begrenzt | nur gewährte Rechte; Standard `catalog.read`; beim Koppeln vorausgewählt: Vollzugriff (siehe unten) |
 | Fremder mit Ticket | begrenzt | genau die eine per `publish` freigegebene Datei |
 | Fremder ohne Ticket | keines | nichts (auch nicht prüfen, ob ein Hash vorhanden ist) |
 | Relais / Netzbeobachter | keines | sieht verschlüsselten Verkehr und Metadaten (wer mit wem, wann) |
@@ -399,6 +399,24 @@ Stand: 2026-11-05 · Gilt für Daemon, CLI und Protokolle in diesem Repository.
 - Fuzz-Ziele: Einladungscodes, Ledger-Einträge, IPC-Frames, Pfade/Namen, Live-Nachrichten.
 - Angriffstests für jede Netzwerkschnittstelle (`core/tests/`), Rechte-Matrix für jede Anfrageart.
 - CI: Tests, Clippy, `cargo audit`, `cargo deny`, Fuzzing (Kurzlauf je PR, 20 min nächtlich).
+
+## Vollzugriff für gekoppelte Geräte (2026-12-04)
+
+Entscheidung des Nutzers: Beim Koppeln ist „Vollzugriff“ vorausgewählt und abwählbar; jedes Gerät
+entscheidet für sich, was das andere bei ihm darf (Bestätigen bzw. Beitreten), und kann es unter
+„Geräte“ jederzeit entziehen (`PairFullAccess`, nur lokal).
+
+- Vergibt `files.read`, `files.write`, `files.delete` auf den Speicherort (Freigabe „Alle Dateien“,
+  nur für dieses Gerät) und `clipboard.write`. **Nie** `files.purge` (endgültig löschen) oder `admin`.
+- Gelöscht wird aus der Ferne nur in den Papierkorb; den Papierkorb leeren kann nur das Gerät selbst.
+- Snaps eigene Daten (Schlüssel, Datenbank, Tresor) und der IPC-Socket bleiben geschützt – dieselbe
+  Prüfstelle wie alle Rechte (`api/auth.rs`).
+- Am Desktop wird Vollzugriff nur im nativen Dialog vergeben (eine manipulierte Web-Ansicht kann ihn
+  nicht selbst einschalten).
+- Risiko: Ein gestohlenes, entsperrtes Gerät hat bis zum Entkoppeln Zugriff auf alle Dateien.
+- Tests: `core/tests/full_access.rs` (Vergeben beim Bestätigen und Beitreten, Bearbeiten und
+  Papierkorb aus der Ferne, kein endgültiges Löschen, Snap-Daten geschützt, Entziehen sperrt sofort,
+  keine Rechte für Fremde).
 
 ## Zwischenablage automatisch (2026-12-04)
 

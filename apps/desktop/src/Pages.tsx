@@ -33,6 +33,9 @@ const CAPS: Record<string, string> = {
   admin: t("Verwalten (alles)"),
 };
 const FOLDER_CAPS = ["files.read", "files.write", "files.delete", "files.purge"];
+/** Vollzugriff: Lesen, Bearbeiten und Löschen (Papierkorb) sowie die Zwischenablage. */
+const hasFullAccess = (d: Device) =>
+  ["files.write", "files.delete", "clipboard.write"].every((c) => d.grants.some((g) => g.capability === c));
 
 // ================================================================ Geräte
 
@@ -64,7 +67,7 @@ export function Devices({ notify }: { notify: Notify }) {
       setInvite(inv);
       const r = await api3.pairInviteWait();
       setInvite(null);
-      notify({ text: t("„{name}“ ist jetzt gekoppelt. Rechte vergibst du einzeln.", { name: r.device.name }) });
+      notify({ text: t("„{name}“ ist jetzt gekoppelt.", { name: r.device.name }) });
       reload();
       reloadPeers();
     } catch (e) {
@@ -125,6 +128,19 @@ export function Devices({ notify }: { notify: Notify }) {
               >
                 {t("Zwischenablage senden")}
               </button>
+              <label className="small" title={t("Darf alle Dateien dieses Geräts lesen, bearbeiten und in den Papierkorb löschen")}>
+                <input
+                  type="checkbox"
+                  checked={hasFullAccess(d)}
+                  onChange={(e) =>
+                    api3
+                      .pairFullAccess(d.node_id, d.name, e.target.checked)
+                      .then(() => { reload(); reloadShares(); })
+                      .catch(fail(notify))
+                  }
+                />{" "}
+                {t("Vollzugriff")}
+              </label>
               <button
                 className="btn"
                 title={t("Gerät finden: 30 Sekunden laut klingeln lassen")}

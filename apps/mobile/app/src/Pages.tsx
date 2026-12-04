@@ -91,6 +91,12 @@ export function Devices({ theme, notify }: { theme: Theme; notify: (t: string) =
     request({ [on ? 'PairGrant' : 'PairRevoke']: { device: d.node_id, capability: 'clipboard.write', folder: null } })
       .then(load)
       .catch((e) => notify(e?.message ?? String(e)));
+  // Vollzugriff: alle Dateien lesen, bearbeiten, in den Papierkorb löschen und die Zwischenablage
+  const hasFull = (d: Device) => ['files.write', 'files.delete', 'clipboard.write'].every((c) => d.grants.some((g) => g.capability === c));
+  const toggleFull = (d: Device, on: boolean) =>
+    request({ PairFullAccess: { device: d.node_id, enable: on } })
+      .then(load)
+      .catch((e) => notify(e?.message ?? String(e)));
   const mayRing = (d: Device) => d.grants.some((g) => g.capability === 'device.ring');
   const toggleRing = (d: Device, on: boolean) =>
     request({ [on ? 'PairGrant' : 'PairRevoke']: { device: d.node_id, capability: 'device.ring', folder: null } })
@@ -164,6 +170,17 @@ export function Devices({ theme, notify }: { theme: Theme; notify: (t: string) =
     }
   };
 
+  /** Nach dem Koppeln: Vollzugriff geben (vorausgewählt, abwählbar – Entscheidung 2026-12-04). */
+  const askFullAccess = (d: Device) =>
+    Alert.alert(
+      t('Vollzugriff geben?'),
+      t('Darf „{name}“ alle Dateien dieses Geräts lesen, bearbeiten und löschen? Gelöschtes landet im Papierkorb; Snaps eigene Daten und der Tresor bleiben geschützt. Unter „Geräte“ jederzeit änderbar.', { name: d.name }),
+      [
+        { text: t('Nur lesen'), style: 'cancel' },
+        { text: t('Vollzugriff'), onPress: () => toggleFull(d, true) },
+      ],
+    );
+
   const join = async () => {
     try {
       setJoinCode(null);
@@ -171,6 +188,7 @@ export function Devices({ theme, notify }: { theme: Theme; notify: (t: string) =
       setJoinCode(null);
       setCode('');
       notify(t('Mit „{name}“ gekoppelt.', { name: r.device.name }));
+      askFullAccess(r.device);
       setAfterPair(r.device.name);
       load();
     } catch (e: any) {
@@ -280,6 +298,19 @@ export function Devices({ theme, notify }: { theme: Theme; notify: (t: string) =
                         trackColor={{ true: theme.accent as string, false: theme.surface2 as string }}
                         thumbColor={theme.surface as string}
                         accessibilityLabel={t('Darf mein Gerät klingeln lassen')}
+                      />
+                    </View>
+                    <View style={s.devAction}>
+                      <View style={s.grow}>
+                        <Text style={s.text}>{t('Vollzugriff')}</Text>
+                        <Text style={s.muted}>{t('Darf alle Dateien dieses Geräts lesen, bearbeiten und in den Papierkorb löschen')}</Text>
+                      </View>
+                      <Switch
+                        value={hasFull(d)}
+                        onValueChange={(v) => toggleFull(d, v)}
+                        trackColor={{ true: theme.accent as string, false: theme.surface2 as string }}
+                        thumbColor={theme.surface as string}
+                        accessibilityLabel={t('Vollzugriff')}
                       />
                     </View>
                     <View style={s.devAction}>

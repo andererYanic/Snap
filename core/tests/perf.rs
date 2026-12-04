@@ -321,7 +321,7 @@ fn pin_mirror() {
             other => panic!("{other:?}"),
         };
         pc.confirm_next_pairing();
-        assert!(matches!(phone.request(Request::PairJoin { code }).await, Response::Paired { .. }));
+        assert!(matches!(phone.request(Request::PairJoin { code, full_access: false }).await, Response::Paired { .. }));
         const N: usize = 2000;
         let share = dir.path().join("Fotos");
         for d in 0..20 {
@@ -603,7 +603,7 @@ fn file_ops() {
             other => panic!("{other:?}"),
         };
         pc.confirm_next_pairing();
-        assert!(matches!(phone.request(Request::PairJoin { code }).await, Response::Paired { .. }));
+        assert!(matches!(phone.request(Request::PairJoin { code, full_access: false }).await, Response::Paired { .. }));
         let share = std::fs::canonicalize(root.join("quelle")).unwrap();
         pc.request(Request::ShareAdd { path: share.clone(), name: Some("Q".into()), devices: None }).await;
         pc.request(Request::PairGrant {
@@ -715,7 +715,7 @@ fn streaming() {
             other => panic!("{other:?}"),
         };
         pc.confirm_next_pairing();
-        assert!(matches!(phone.request(Request::PairJoin { code }).await, Response::Paired { .. }));
+        assert!(matches!(phone.request(Request::PairJoin { code, full_access: false }).await, Response::Paired { .. }));
         pc.request(Request::ShareAdd { path: share.clone(), name: Some("Filme".into()), devices: None }).await;
         loop {
             phone.request(Request::Sync).await;
@@ -798,7 +798,7 @@ fn upload() {
             other => panic!("{other:?}"),
         };
         pc.confirm_next_pairing();
-        assert!(matches!(phone.request(Request::PairJoin { code }).await, Response::Paired { .. }));
+        assert!(matches!(phone.request(Request::PairJoin { code, full_access: false }).await, Response::Paired { .. }));
         pc.request(Request::ShareAdd { path: share.clone(), name: Some("Fotos".into()), devices: None }).await;
         let share = std::fs::canonicalize(&share).unwrap();
         pc.request(Request::PairGrant {

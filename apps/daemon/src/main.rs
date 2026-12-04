@@ -772,14 +772,14 @@ async fn run(cli: Cli) -> Result<ExitCode> {
             Request::Sync
         }
         Commands::Pair { action: PairAction::Invite } => return pair_invite(&config.socket_path).await,
-        Commands::Pair { action: PairAction::Confirm } => Request::PairConfirm { accept: true },
-        Commands::Pair { action: PairAction::Reject } => Request::PairConfirm { accept: false },
+        Commands::Pair { action: PairAction::Confirm } => Request::PairConfirm { accept: true, full_access: false },
+        Commands::Pair { action: PairAction::Reject } => Request::PairConfirm { accept: false, full_access: false },
         Commands::Pair { action: PairAction::Join { code } } if std::io::IsTerminal::is_terminal(&std::io::stdout()) => {
             return pair_join(&config.socket_path, code).await
         }
         Commands::Pair { action: PairAction::Join { code } } => {
             eprintln!("🔗 Verbinde …");
-            Request::PairJoin { code }
+            Request::PairJoin { code, full_access: false }
         }
         Commands::Pair { action: PairAction::List } => Request::PairList,
         Commands::Pair { action: PairAction::Remove { device } } => Request::PairRemove { device },
@@ -1269,7 +1269,7 @@ async fn pair_invite(socket: &Path) -> Result<ExitCode> {
                 .await
                 .unwrap_or_default();
                 let accept = matches!(answer.trim().to_lowercase().as_str(), "j" | "ja" | "y" | "yes");
-                let _ = send_request(&socket, &Request::PairConfirm { accept }).await;
+                let _ = send_request(&socket, &Request::PairConfirm { accept, full_access: false }).await;
             }
         })
     };
@@ -1296,7 +1296,7 @@ async fn pair_join(socket: &Path, code: String) -> Result<ExitCode> {
     };
     // Kurz warten, damit das Abo steht, bevor der Prüfcode kommt
     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-    let res = send_request(socket, &Request::PairJoin { code }).await?;
+    let res = send_request(socket, &Request::PairJoin { code, full_access: false }).await?;
     watcher.abort();
     Ok(print_response(res))
 }
