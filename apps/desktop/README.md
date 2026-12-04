@@ -9,7 +9,9 @@ Acryl-Flächen, Tabs in der Titelleiste.
 Die App ist ein **Client des Snap-Dienstes** (`space-daemon`). Index, Sicherungen, Uploads und
 Verbindungen laufen im Dienst weiter, auch wenn das Fenster geschlossen ist. Läuft der Dienst
 nicht, bietet die App an, ihn zu starten: zuerst als systemd-Benutzerdienst `snap.service`, sonst
-über `space-daemon start`.
+über `space-daemon start` (in Flatpak als eigene Instanz über das Flatpak-Portal, damit er das
+Fenster überlebt). Autostart mit der Anmeldung: siehe Abschnitt „Dienst mit der Anmeldung starten“
+im Haupt-README.
 
 ## Funktionen (Phase 3a)
 

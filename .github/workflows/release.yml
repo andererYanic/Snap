@@ -166,7 +166,7 @@ jobs:
           cargo build --release --locked -p space-daemon
           mkdir -p out pkg
           install -m755 target/release/space-daemon pkg/space-daemon
-          cp LICENSE README.md pkg/
+          cp LICENSE README.md packaging/systemd/snap.service pkg/
           # Feste Zeitstempel, Reihenfolge und Besitzer im Archiv
           tar --sort=name --mtime="@$SOURCE_DATE_EPOCH" --owner=0 --group=0 --numeric-owner \
             -C pkg -cf - . | gzip -n > "out/snap-daemon-${TAG}-linux-x86_64.tar.gz"

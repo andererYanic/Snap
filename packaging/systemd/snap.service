@@ -1,0 +1,29 @@
+# Snap-Dienst als systemd-Benutzerdienst (Installation ohne Flatpak).
+#
+#   install -Dm755 space-daemon ~/.local/bin/space-daemon
+#   install -Dm644 snap.service ~/.config/systemd/user/snap.service
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now snap.service
+#
+# Der Dienst startet mit der Anmeldung. Für den Abgleich der Zwischenablage braucht er die
+# Anzeige-Variablen der Sitzung; Hyprland, Sway & Co. reichen sie so weiter (in der Konfiguration
+# des Compositors, vor dem Start des Dienstes):
+#   systemctl --user import-environment WAYLAND_DISPLAY XDG_CURRENT_DESKTOP
+[Unit]
+Description=Snap – privates Dateisystem (Dienst)
+Documentation=https://github.com/andererYanic/Snap
+After=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/space-daemon start
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+LockPersonality=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=default.target

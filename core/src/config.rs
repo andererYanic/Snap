@@ -216,12 +216,18 @@ impl Config {
             .or(file.data_dir.map(expand_tilde))
             .unwrap_or_else(|| dirs.data_dir().to_path_buf());
 
-        let socket_path = env_path("SPACE_SOCKET").or(file.socket_path.map(expand_tilde)).unwrap_or_else(|| match dirs
-            .runtime_dir()
-        {
-            Some(rt) => rt.join("snap.sock"),
-            None => data_dir.join("snap.sock"),
-        });
+        let socket_path = env_path("SPACE_SOCKET")
+            .or(file.socket_path.map(expand_tilde))
+            .or_else(|| {
+                flatpak_socket(
+                    std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from),
+                    std::env::var("FLATPAK_ID").ok().as_deref(),
+                )
+            })
+            .unwrap_or_else(|| match dirs.runtime_dir() {
+                Some(rt) => rt.join("snap.sock"),
+                None => data_dir.join("snap.sock"),
+            });
 
         let download_dir =
             env_path("SPACE_DOWNLOAD_DIR").or(file.download_dir.map(expand_tilde)).unwrap_or_else(|| {
@@ -356,6 +362,21 @@ fn home_trash_dir(host_data: Option<PathBuf>, flatpak: bool, base: Option<(PathB
     Some(data.join("Trash"))
 }
 
+/// Socket in Flatpak: Jede Instanz der App (Fenster, Dienst aus dem Autostart) hat ein eigenes
+/// `$XDG_RUNTIME_DIR`; gemeinsam ist nur `$XDG_RUNTIME_DIR/app/<App-ID>` (von Flatpak mit 0700
+/// angelegt, nur für diese App und den Nutzer erreichbar). Dort liegt der Socket, damit das Fenster
+/// einen Dienst findet, der getrennt von ihm läuft.
+fn flatpak_socket(runtime: Option<PathBuf>, flatpak_id: Option<&str>) -> Option<PathBuf> {
+    let id = flatpak_id.filter(|id| {
+        !id.is_empty()
+            && id.len() <= 255
+            && !id.starts_with('.')
+            && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-')
+    })?;
+    let rt = runtime.filter(|r| r.is_absolute())?;
+    Some(rt.join("app").join(id).join("snap.sock"))
+}
+
 fn env_path(var: &str) -> Option<PathBuf> {
     std::env::var_os(var).filter(|v| !v.is_empty()).map(|v| expand_tilde(PathBuf::from(v)))
 }
@@ -454,6 +475,22 @@ const CONFIG_TEMPLATE: &str = r#"# Snap / space-daemon Konfiguration
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn socket_in_flatpak_im_gemeinsamen_app_ordner() {
+        let rt = Some(PathBuf::from("/run/user/1000"));
+        assert_eq!(
+            flatpak_socket(rt.clone(), Some("de.snap.desktop")),
+            Some(PathBuf::from("/run/user/1000/app/de.snap.desktop/snap.sock"))
+        );
+        // Außerhalb von Flatpak, ohne Laufzeitordner oder mit seltsamer ID: Standardpfad.
+        assert_eq!(flatpak_socket(rt.clone(), None), None);
+        assert_eq!(flatpak_socket(None, Some("de.snap.desktop")), None);
+        assert_eq!(flatpak_socket(Some(PathBuf::from("rel")), Some("de.snap.desktop")), None);
+        for bad in ["", "..", "../x", "a/b", ".hidden", "de snap"] {
+            assert_eq!(flatpak_socket(rt.clone(), Some(bad)), None, "{bad}");
+        }
+    }
 
     #[test]
     fn relay_urls_are_checked() {

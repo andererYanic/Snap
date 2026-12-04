@@ -23,6 +23,32 @@ Jede neue Version erscheint dort automatisch (APK, Linux-Dienst, Flatpak, Prüfs
 - **Nur Dienst und CLI:** `snap-daemon-<version>-linux-x86_64.tar.gz` entpacken (läuft auf
   aktuellen glibc-Distributionen wie Arch, Fedora, Debian, Ubuntu) oder selbst bauen (unten).
 
+### Dienst mit der Anmeldung starten (Linux)
+
+Der Dienst hält die Verbindung zu den Geräten, gleicht die Zwischenablage ab und nimmt Dateien an –
+auch ohne offenes Fenster. Die Desktop-App startet ihn bei Bedarf selbst, er läuft dann nach dem
+Schließen des Fensters weiter. Damit er schon nach der Anmeldung läuft:
+
+- **Flatpak unter Hyprland** (ab 0.55, Lua-Konfiguration `~/.config/hypr/hyprland.lua`):
+  ```lua
+  hl.on("hyprland.start", function()
+    hl.exec_cmd("flatpak run --command=space-daemon de.snap.desktop start")
+  end)
+  hl.bind("SUPER + E", hl.dsp.exec_cmd("flatpak run de.snap.desktop"))
+  ```
+  Ältere Versionen (`hyprland.conf`):
+  `exec-once = flatpak run --command=space-daemon de.snap.desktop start` und
+  `bind = SUPER, E, exec, flatpak run de.snap.desktop`. Sway & Co. entsprechend mit `exec`.
+- **Flatpak unter GNOME/KDE:** eine Autostart-Datei
+  `~/.config/autostart/snap-dienst.desktop` mit
+  `Exec=flatpak run --command=space-daemon de.snap.desktop start` (plus `[Desktop Entry]`,
+  `Type=Application`, `Name=Snap-Dienst`).
+- **Ohne Flatpak (Archiv):** systemd-Benutzerdienst aus dem Archiv, Anleitung in
+  [`packaging/systemd/snap.service`](packaging/systemd/snap.service):
+  ```
+  systemctl --user enable --now snap.service
+  ```
+
 Prüfen der Downloads (Prüfsumme, Herkunftsnachweis, APK-Zertifikat):
 [`docs/RELEASES.md`](docs/RELEASES.md). Fingerabdruck des APK-Zertifikats (`CN=Snap`, SHA-256):
 
