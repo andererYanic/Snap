@@ -65,7 +65,7 @@ async fn stream_ranges_from_another_device() {
         other => panic!("{other:?}"),
     };
     a.confirm_next_pairing();
-    assert!(matches!(b.request(Request::PairJoin { code }).await, Response::Paired { .. }));
+    assert!(matches!(b.request(Request::PairJoin { code, full_access: false }).await, Response::Paired { .. }));
     a.request(Request::ShareAdd { path: share.clone(), name: Some("Filme".into()), devices: None }).await;
     // Warten, bis der Katalog bei B ist
     let mut ok = false;
@@ -173,7 +173,7 @@ async fn thumbnails_of_remote_shares_need_files_read() {
         other => panic!("{other:?}"),
     };
     a.confirm_next_pairing();
-    assert!(matches!(b.request(Request::PairJoin { code }).await, Response::Paired { .. }));
+    assert!(matches!(b.request(Request::PairJoin { code, full_access: false }).await, Response::Paired { .. }));
     a.request(Request::ShareAdd { path: share.clone(), name: Some("Fotos".into()), devices: None }).await;
     let req = |path: &str| Request::RemoteThumbnail {
         device: "PC".into(),

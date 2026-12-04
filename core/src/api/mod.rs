@@ -50,16 +50,26 @@ pub(crate) async fn handle_request(
             spawn_sync_with(inner, &device.node_id);
             Response::Paired { device }
         }),
-        Request::PairJoin { code } => {
+        Request::PairJoin { code, full_access } => {
             let timeout = Duration::from_secs(inner.config.connect_timeout_secs);
             match crate::pairing::join(&inner.pairing, &code, timeout).await {
                 Ok(device) => {
+                    if full_access {
+                        // Kopplung bleibt gültig, auch wenn das Freigeben scheitert (später nachholbar)
+                        if let Err(e) = devices::set_full_access(inner, &device.node_id, true).await {
+                            tracing::warn!("Vollzugriff nach dem Koppeln nicht vergeben: {e:#}");
+                        }
+                    }
                     spawn_sync_with(inner, &device.node_id);
                     Ok(Response::Paired { device })
                 }
                 Err(e) => Err(e),
             }
         }
+        Request::PairFullAccess { device, enable } => match devices::find_one(inner, &device) {
+            Ok(d) => devices::set_full_access(inner, &d.node_id, enable).await,
+            Err(e) => Err(e),
+        },
         Request::PairRemove { device } => pair_remove(inner, &device).await,
         Request::PairList => devices::pair_list(inner),
         Request::PairGrant { device, capability, folder } => devices::pair_grant(inner, &device, &capability, folder),
@@ -147,8 +157,29 @@ pub(crate) async fn handle_request(
             Ok(Response::Success { message: "Klingeln beendet.".into() })
         }
         Request::ShareAll { enabled } => share_all(inner, enabled).await,
-        Request::PairConfirm { accept } => {
+        Request::PairConfirm { accept, full_access } => {
+            // Vollzugriff erst, wenn das Gerät wirklich gekoppelt ist (Ereignis nach dem Eintragen)
+            let waiter = (accept && full_access).then(|| inner.db.events().subscribe());
             if inner.pairing.state.answer(accept) {
+                if let Some(mut sub) = waiter {
+                    let inner = inner.clone();
+                    tokio::spawn(async move {
+                        let paired = tokio::time::timeout(Duration::from_secs(30), async {
+                            while let Some(ev) = sub.next().await {
+                                if let crate::events::Event::DevicePaired { node_id, .. } = ev {
+                                    return Some(node_id);
+                                }
+                            }
+                            None
+                        })
+                        .await;
+                        if let Ok(Some(node_id)) = paired {
+                            if let Err(e) = devices::set_full_access(&inner, &node_id, true).await {
+                                tracing::warn!("Vollzugriff nach dem Koppeln nicht vergeben: {e:#}");
+                            }
+                        }
+                    });
+                }
                 Ok(Response::Success { message: if accept { "Bestätigt".into() } else { "Abgelehnt".into() } })
             } else {
                 Err(crate::api::error::ApiError::new(
@@ -382,6 +413,7 @@ fn request_name(req: &Request) -> Option<&'static str> {
         Request::VaultExport { .. } => "vault.export",
         Request::VaultRemove { .. } => "vault.remove",
         Request::PairConfirm { .. } => "pair.confirm",
+        Request::PairFullAccess { .. } => "pair.full_access",
         Request::ShareAll { .. } => "share.all",
         Request::ClipboardPending => "clipboard.pending",
         Request::LinkRevoke { .. } => "link.revoke",

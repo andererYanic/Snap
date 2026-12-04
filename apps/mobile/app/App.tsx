@@ -237,10 +237,12 @@ export default function App() {
         // Kopplung erst nach Vergleich des Prüfcodes (ein weitergegebener Code allein reicht nicht)
         Alert.alert(
           t('Gerät koppeln?'),
-          t('„{name}“ möchte sich koppeln.\n\nPrüfcode: {code}\n\nNur bestätigen, wenn auf dem anderen Gerät derselbe Code steht.', { name: ev.name, code: ev.code }),
+          t('„{name}“ möchte sich koppeln.\n\nPrüfcode: {code}\n\nNur bestätigen, wenn auf dem anderen Gerät derselbe Code steht. Mit Vollzugriff darf es alle Dateien lesen, bearbeiten und in den Papierkorb löschen.', { name: ev.name, code: ev.code }),
           [
             { text: t('Ablehnen'), style: 'cancel', onPress: () => core.request({ PairConfirm: { accept: false } }).catch(() => {}) },
-            { text: t('Bestätigen'), onPress: () => core.request({ PairConfirm: { accept: true } }).catch(() => {}) },
+            // Vollzugriff vorausgewählt (Hauptknopf), „Nur lesen“ als Alternative
+            { text: t('Nur lesen'), onPress: () => core.request({ PairConfirm: { accept: true, full_access: false } }).catch(() => {}) },
+            { text: t('Mit Vollzugriff'), onPress: () => core.request({ PairConfirm: { accept: true, full_access: true } }).catch(() => {}) },
           ],
           { cancelable: false },
         );
