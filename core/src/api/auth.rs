@@ -177,31 +177,7 @@ pub fn required_capability(req: &Request) -> Capability {
         | Request::LinkCreate { .. }
         | Request::LinkList
         // Snap Drop: nur lokal (liest beliebige eigene Dateien zum Senden, steuert die Sichtbarkeit).
-        | Request::DropStatus
-        | Request::DropSetVisibility { .. }
-        | Request::DropBrowse { .. }
-        | Request::DropNearby
-        | Request::DropAddCode { .. }
-        | Request::DropAddPeer { .. }
-        | Request::DropConnectInfo
-        | Request::DropRefresh
-        | Request::DropSend { .. }
-        | Request::DropOffers
-        | Request::DropRespond { .. }
-        | Request::DropPreview { .. }
-        | Request::DropContacts
-        | Request::DropSaveContact { .. }
-        | Request::DropRemoveContact { .. }
-        | Request::DropRenameContact { .. }
-        | Request::DropSetName { .. }
-        | Request::DropBlocked
-        | Request::DropUnblock { .. }
-        | Request::DropHotspotParse { .. }
-        | Request::DropHotspotAccept { .. }
-        | Request::DropHotspotRequest { .. }
-        | Request::DropWakeExport { .. }
-        | Request::DropSetRemote { .. }
-        | Request::DropCancel { .. }
+        | Request::Drop(_)
         | Request::ClipboardSend { .. }
         | Request::Ring { .. }
         | Request::RingStop
@@ -224,11 +200,6 @@ pub fn required_capability(req: &Request) -> Capability {
         | Request::PairConfirm { .. }
         | Request::ShareAll { .. }
         | Request::ClipboardPending
-        | Request::DropHistory
-        | Request::DropHistoryClear
-        | Request::DropContactRemote { .. }
-        | Request::DropSendContact { .. }
-        | Request::DropBackground { .. }
         | Request::LinkRevoke { .. }
         | Request::SpaceUsage { .. }
         | Request::Duplicates { .. }

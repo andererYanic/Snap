@@ -159,6 +159,9 @@ mod tests {
     fn responses_are_unwrapped() {
         let v = unwrap_response(Response::Success { message: "ok".into() }).unwrap();
         assert_eq!(v["message"], "ok");
+        // Drop-Antworten haben dieselbe Form (unmarkierte Variante)
+        let d = Response::Drop(space_core::drop::DropResponse::Success { message: "ok".into() });
+        assert_eq!(unwrap_response(d).unwrap()["message"], "ok");
         let e = unwrap_response(Response::error(ErrorCode::NotFound, "weg")).unwrap_err();
         assert_eq!(e, UiError::new("NotFound", "weg"));
     }

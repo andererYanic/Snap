@@ -14,6 +14,7 @@ use snap_drop::{ContactRow, DropEvent, DropHost, DropStore};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+pub use snap_drop::api::{DropRequest, DropResponse};
 pub use snap_drop::service::DropEnv;
 pub use snap_drop::{discovery, identity, service, wake, wire};
 pub use snap_drop::{

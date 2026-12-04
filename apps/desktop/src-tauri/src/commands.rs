@@ -4,6 +4,7 @@
 use crate::bridge::{is_risky_to_open, ui_path, Daemon, UiError, UiResult};
 use crate::i18n::tr;
 use serde_json::Value;
+use space_core::drop::DropRequest;
 use space_core::fileops::jobs::FileOp;
 use space_core::fileops::ops::Conflict;
 use space_core::ipc::Request;
@@ -664,7 +665,7 @@ fn drop_id(s: &str) -> UiResult<()> {
 
 #[tauri::command]
 pub async fn drop_status(d: State<'_, Daemon>) -> UiResult<Value> {
-    d.request(Request::DropStatus).await
+    d.request(Request::Drop(DropRequest::DropStatus)).await
 }
 
 #[tauri::command]
@@ -675,24 +676,24 @@ pub async fn drop_set_visibility(d: State<'_, Daemon>, mode: String) -> UiResult
         "everyone" => space_core::drop::Mode::Everyone,
         _ => return Err(UiError::new("InvalidInput", "Ungültige Sichtbarkeit.")),
     };
-    d.request(Request::DropSetVisibility { mode }).await
+    d.request(Request::Drop(DropRequest::DropSetVisibility { mode })).await
 }
 
 #[tauri::command]
 pub async fn drop_browse(d: State<'_, Daemon>, on: bool) -> UiResult<Value> {
-    d.request(Request::DropBrowse { on }).await
+    d.request(Request::Drop(DropRequest::DropBrowse { on })).await
 }
 
 #[tauri::command]
 pub async fn drop_nearby(d: State<'_, Daemon>) -> UiResult<Value> {
-    d.request(Request::DropNearby).await
+    d.request(Request::Drop(DropRequest::DropNearby)).await
 }
 
 #[tauri::command]
 pub async fn drop_add_code(d: State<'_, Daemon>, code: String) -> UiResult<Value> {
     let code = code.trim().to_string();
     drop_id(&code)?;
-    d.request(Request::DropAddCode { code }).await
+    d.request(Request::Drop(DropRequest::DropAddCode { code })).await
 }
 
 /// Dateien an ein Gerät in der Nähe senden. Der Empfänger stammt aus der Liste des Dienstes
@@ -714,7 +715,7 @@ pub async fn drop_send(
     let name = if peer.starts_with("snapdrop1-") {
         tr("Gerät per Code", &[])
     } else {
-        let nearby = d.request(Request::DropNearby).await?;
+        let nearby = d.request(Request::Drop(DropRequest::DropNearby)).await?;
         let hit = nearby
             .get("peers")
             .and_then(|p| p.as_array())
@@ -731,7 +732,7 @@ pub async fn drop_send(
     if !confirm(&app, tr("In der Nähe senden", &[]), text, tr("Senden", &[])).await {
         return Err(cancelled());
     }
-    d.request(Request::DropSend { peer, paths: list, text: None, expire }).await
+    d.request(Request::Drop(DropRequest::DropSend { peer, paths: list, text: None, expire })).await
 }
 
 /// An einen gespeicherten Kontakt senden, egal wo er ist – ebenfalls nur nach Bestätigung im
@@ -751,7 +752,7 @@ pub async fn drop_send_contact(
     if list.len() > 1000 {
         return Err(UiError::new("InvalidInput", "Höchstens 1000 Dateien."));
     }
-    let contacts = d.request(Request::DropContacts).await?;
+    let contacts = d.request(Request::Drop(DropRequest::DropContacts)).await?;
     let hit = contacts
         .get("contacts")
         .and_then(|p| p.as_array())
@@ -762,7 +763,7 @@ pub async fn drop_send_contact(
     if !confirm(&app, tr("Von überall senden", &[]), text, tr("Senden", &[])).await {
         return Err(cancelled());
     }
-    d.request(Request::DropSendContact { contact, paths: list, text: None, expire }).await
+    d.request(Request::Drop(DropRequest::DropSendContact { contact, paths: list, text: None, expire })).await
 }
 
 /// Zwischenablage an ein eigenes Gerät (Text kommt aus der Web-Ansicht; das Zielgerät muss das
@@ -967,22 +968,22 @@ pub async fn clipboard_pending(d: State<'_, Daemon>) -> UiResult<Value> {
 
 #[tauri::command]
 pub async fn drop_cancel(d: State<'_, Daemon>, id: u64) -> UiResult<Value> {
-    d.request(Request::DropCancel { id }).await
+    d.request(Request::Drop(DropRequest::DropCancel { id })).await
 }
 
 #[tauri::command]
 pub async fn drop_history(d: State<'_, Daemon>) -> UiResult<Value> {
-    d.request(Request::DropHistory).await
+    d.request(Request::Drop(DropRequest::DropHistory)).await
 }
 
 #[tauri::command]
 pub async fn drop_history_clear(d: State<'_, Daemon>) -> UiResult<Value> {
-    d.request(Request::DropHistoryClear).await
+    d.request(Request::Drop(DropRequest::DropHistoryClear)).await
 }
 
 #[tauri::command]
 pub async fn drop_set_remote(d: State<'_, Daemon>, enabled: bool) -> UiResult<Value> {
-    d.request(Request::DropSetRemote { enabled }).await
+    d.request(Request::Drop(DropRequest::DropSetRemote { enabled })).await
 }
 
 #[tauri::command]
@@ -990,32 +991,32 @@ pub async fn drop_contact_remote(d: State<'_, Daemon>, key: String, ok: bool) ->
     if !(key.len() == 64 && key.bytes().all(|b| b.is_ascii_hexdigit())) {
         return Err(UiError::new("InvalidInput", "Ungültiger Kontakt."));
     }
-    d.request(Request::DropContactRemote { key, ok }).await
+    d.request(Request::Drop(DropRequest::DropContactRemote { key, ok })).await
 }
 
 #[tauri::command]
 pub async fn drop_offers(d: State<'_, Daemon>) -> UiResult<Value> {
-    d.request(Request::DropOffers).await
+    d.request(Request::Drop(DropRequest::DropOffers)).await
 }
 
 #[tauri::command]
 pub async fn drop_respond(d: State<'_, Daemon>, id: u64, accept: bool, block: bool) -> UiResult<Value> {
-    d.request(Request::DropRespond { id, accept, block }).await
+    d.request(Request::Drop(DropRequest::DropRespond { id, accept, block })).await
 }
 
 #[tauri::command]
 pub async fn drop_preview(d: State<'_, Daemon>, id: u64) -> UiResult<Value> {
-    d.request(Request::DropPreview { id }).await
+    d.request(Request::Drop(DropRequest::DropPreview { id })).await
 }
 
 #[tauri::command]
 pub async fn drop_contacts(d: State<'_, Daemon>) -> UiResult<Value> {
-    d.request(Request::DropContacts).await
+    d.request(Request::Drop(DropRequest::DropContacts)).await
 }
 
 #[tauri::command]
 pub async fn drop_save_contact(d: State<'_, Daemon>, id: u64) -> UiResult<Value> {
-    d.request(Request::DropSaveContact { id }).await
+    d.request(Request::Drop(DropRequest::DropSaveContact { id })).await
 }
 
 fn drop_key(key: &str) -> UiResult<String> {
@@ -1028,17 +1029,17 @@ fn drop_key(key: &str) -> UiResult<String> {
 
 #[tauri::command]
 pub async fn drop_remove_contact(d: State<'_, Daemon>, key: String) -> UiResult<Value> {
-    d.request(Request::DropRemoveContact { key: drop_key(&key)? }).await
+    d.request(Request::Drop(DropRequest::DropRemoveContact { key: drop_key(&key)? })).await
 }
 
 #[tauri::command]
 pub async fn drop_blocked(d: State<'_, Daemon>) -> UiResult<Value> {
-    d.request(Request::DropBlocked).await
+    d.request(Request::Drop(DropRequest::DropBlocked)).await
 }
 
 #[tauri::command]
 pub async fn drop_unblock(d: State<'_, Daemon>, key: String) -> UiResult<Value> {
-    d.request(Request::DropUnblock { key: drop_key(&key)? }).await
+    d.request(Request::Drop(DropRequest::DropUnblock { key: drop_key(&key)? })).await
 }
 
 #[tauri::command]
@@ -1046,7 +1047,7 @@ pub async fn drop_set_name(d: State<'_, Daemon>, name: Option<String>) -> UiResu
     if name.as_ref().is_some_and(|n| n.chars().count() > 40) {
         return Err(UiError::new("InvalidInput", "Höchstens 40 Zeichen."));
     }
-    d.request(Request::DropSetName { name }).await
+    d.request(Request::Drop(DropRequest::DropSetName { name })).await
 }
 
 #[tauri::command]
@@ -1054,7 +1055,7 @@ pub async fn drop_rename_contact(d: State<'_, Daemon>, key: String, alias: Optio
     if alias.as_ref().is_some_and(|n| n.chars().count() > 40) {
         return Err(UiError::new("InvalidInput", "Höchstens 40 Zeichen."));
     }
-    d.request(Request::DropRenameContact { key: drop_key(&key)?, alias }).await
+    d.request(Request::Drop(DropRequest::DropRenameContact { key: drop_key(&key)?, alias })).await
 }
 
 /// Empfangenen Link mit dem Standard-Browser öffnen – nur `http`/`https` (geprüft im Kern),
