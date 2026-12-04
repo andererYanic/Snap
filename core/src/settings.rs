@@ -104,6 +104,15 @@ const SPECS: &[Spec] = &[
         default: |_| 0,
     },
     Spec {
+        key: "clipboard_auto",
+        unit: "an/aus",
+        min: 0,
+        max: 1,
+        help: "Zwischenablage automatisch an alle eigenen Geräte senden (1 = an). Empfangen dürfen sie nur \
+               Geräte, die es erlauben (Vollzugriff bzw. „Zwischenablage füllen“)",
+        default: |_| 1,
+    },
+    Spec {
         key: "pin_max_gb",
         unit: "GB",
         min: 0,
@@ -193,6 +202,11 @@ impl Settings {
     pub fn ops_hourly_limit(&self) -> u32 {
         self.get("ops_hourly_limit").clamp(0, u32::MAX as i64) as u32
     }
+    /// Zwischenablage automatisch an alle eigenen Geräte senden?
+    pub fn clipboard_auto(&self) -> bool {
+        self.get("clipboard_auto") != 0
+    }
+
     pub fn drop_expire_days(&self) -> u32 {
         self.get("drop_expire_days").clamp(0, 3650) as u32
     }

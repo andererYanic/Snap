@@ -64,7 +64,6 @@ export function Devices({ theme, notify }: { theme: Theme; notify: (t: string) =
   // Beim Koppeln mit einem Code: Prüfcode, der auf dem anderen Gerät zu bestätigen ist
   const [joinCode, setJoinCode] = useState<string | null>(null);
   useEffect(() => core.onEvent((ev) => ev.type === 'PairCode' && setJoinCode(ev.code)), []);
-  const [auto, setAuto] = useState<Set<string>>(new Set());
   // Foto-Sicherung: Upload-Regeln (Kamera-Ordner → Freigabe eines Geräts) und Auswahl der Freigabe
   const [rules, setRules] = useState<UploadRule[]>([]);
   const [pick, setPick] = useState<{ device: string; shares: string[] } | null>(null);
@@ -85,7 +84,6 @@ export function Devices({ theme, notify }: { theme: Theme; notify: (t: string) =
 
   useEffect(() => {
     load();
-    clip.autoDevices().then((l) => setAuto(new Set(l))).catch(() => {});
   }, [load]);
 
   const mayFill = (d: Device) => d.grants.some((g) => g.capability === 'clipboard.write');
@@ -151,10 +149,6 @@ export function Devices({ theme, notify }: { theme: Theme; notify: (t: string) =
       { text: t('Abbrechen'), style: 'cancel' },
       { text: t('Beenden'), style: 'destructive', onPress: () => request({ PinRemove: { id: p.id } }).then(load).catch((e) => notify(e.message)) },
     ]);
-  const toggleAuto = async (d: Device, on: boolean) => {
-    await clip.setAuto(d.node_id, on);
-    setAuto(new Set(await clip.autoDevices()));
-  };
   const sendClip = (d: Device) =>
     clip
       .sendTo(d.node_id)
@@ -327,19 +321,6 @@ export function Devices({ theme, notify }: { theme: Theme; notify: (t: string) =
                         trackColor={{ true: theme.accent as string, false: theme.surface2 as string }}
                         thumbColor={theme.surface as string}
                         accessibilityLabel={t('Darf meine Zwischenablage füllen')}
-                      />
-                    </View>
-                    <View style={s.devAction}>
-                      <View style={s.grow}>
-                        <Text style={s.text}>{t('Zwischenablage automatisch senden')}</Text>
-                        <Text style={s.muted}>{t('Beim Öffnen von Snap, wenn sich etwas geändert hat.')}</Text>
-                      </View>
-                      <Switch
-                        value={auto.has(d.node_id)}
-                        onValueChange={(v) => toggleAuto(d, v)}
-                        trackColor={{ true: theme.accent as string, false: theme.surface2 as string }}
-                        thumbColor={theme.surface as string}
-                        accessibilityLabel={t('Zwischenablage automatisch senden')}
                       />
                     </View>
                   </View>

@@ -32,21 +32,6 @@ const CAPS: Record<string, string> = {
   "device.ring": t("Klingeln lassen"),
   admin: t("Verwalten (alles)"),
 };
-/** Geräte, an die die Zwischenablage automatisch geht (nur lokal gespeichert). */
-export const clipAuto = (): string[] => {
-  try {
-    const v = JSON.parse(localStorage.getItem("snap.clipAuto") ?? "[]");
-    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
-  } catch {
-    return [];
-  }
-};
-const setClipAuto = (id: string, on: boolean) => {
-  const l = new Set(clipAuto());
-  if (on) l.add(id);
-  else l.delete(id);
-  localStorage.setItem("snap.clipAuto", JSON.stringify([...l]));
-};
 const FOLDER_CAPS = ["files.read", "files.write", "files.delete", "files.purge"];
 /** Vollzugriff: Lesen, Bearbeiten und Löschen (Papierkorb) sowie die Zwischenablage. */
 const hasFullAccess = (d: Device) =>
@@ -143,10 +128,6 @@ export function Devices({ notify }: { notify: Notify }) {
               >
                 {t("Zwischenablage senden")}
               </button>
-              <label className="small" title={t("Zwischenablage automatisch senden")}>
-                <input type="checkbox" checked={clipAuto().includes(d.node_id)} onChange={(e) => { setClipAuto(d.node_id, e.target.checked); reload(); }} />{" "}
-                {t("automatisch")}
-              </label>
               <label className="small" title={t("Darf alle Dateien dieses Geräts lesen, bearbeiten und in den Papierkorb löschen")}>
                 <input
                   type="checkbox"

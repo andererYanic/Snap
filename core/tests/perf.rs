@@ -1614,3 +1614,30 @@ fn share_scan_capped() {
         });
     }
 }
+
+/// Zwischenablage-Automatik: Kosten einer Prüfung ohne Änderung (jede Sekunde im Dienst) bzw.
+/// mit neuem Text ohne Geräte – über die API wie die Android-App, inklusive Prüfsumme (64 KB).
+#[tokio::test(flavor = "multi_thread")]
+#[ignore]
+async fn clipboard_auto() {
+    use space_core::ipc::{Request, Response};
+    let dir = tempfile::tempdir().unwrap();
+    let mut c = space_core::Config::portable(dir.path());
+    c.use_relay = false;
+    c.bind_port = None;
+    c.live_connections = false;
+    let d = space_core::Daemon::start_loopback(c).await.unwrap();
+    let big = "x".repeat(64 * 1024 - 10);
+    assert!(matches!(d.request(Request::ClipboardBroadcast { text: big.clone() }).await, Response::Success { .. }));
+    let n = 1000;
+    let t = Instant::now();
+    for _ in 0..n {
+        std::hint::black_box(d.request(Request::ClipboardBroadcast { text: big.clone() }).await);
+    }
+    report("Zwischenablage unverändert (64 KB, Prüfsumme)", n, t.elapsed());
+    let t = Instant::now();
+    for i in 0..n {
+        std::hint::black_box(d.request(Request::ClipboardBroadcast { text: format!("Text {i}") }).await);
+    }
+    report("Zwischenablage neu (ohne Geräte)", n, t.elapsed());
+}
