@@ -856,6 +856,49 @@ pub async fn share_all(app: AppHandle, d: State<'_, Daemon>, enabled: bool) -> U
     d.request(Request::ShareAll { enabled }).await
 }
 
+/// Ordner im Katalog eines gekoppelten Geräts (Seitenleiste „Geräte“): Unterordner und Dateien.
+/// `share = None`: Wurzel des Geräts (Freigaben und einzeln geteilte Dateien).
+#[tauri::command]
+pub async fn remote_dir(
+    d: State<'_, Daemon>,
+    device: String,
+    share: Option<String>,
+    dir: String,
+    after: Option<String>,
+) -> UiResult<Value> {
+    if device.len() > 128 || dir.len() > 4096 || share.as_ref().is_some_and(|s| s.len() > 255) {
+        return Err(UiError::new("InvalidInput", "Ungültige Angabe."));
+    }
+    d.request(Request::RemoteDir { device, share, dir, after, limit: 500 }).await
+}
+
+/// Datei eines gekoppelten Geräts öffnen: in den eigenen Cache laden (Prüfsumme prüft der Dienst)
+/// und mit dem Standardprogramm öffnen – riskante Dateien nur nach Rückfrage.
+#[tauri::command]
+pub async fn remote_open(app: AppHandle, d: State<'_, Daemon>, hash: String, name: String) -> UiResult<Value> {
+    if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(UiError::new("InvalidInput", "Ungültige Datei."));
+    }
+    // Nur der letzte Namensteil, nie Pfade oder versteckte Namen aus dem fremden Katalog
+    let clean: String =
+        name.rsplit(['/', '\\']).next().unwrap_or("").chars().filter(|c| !c.is_control()).take(200).collect();
+    let clean = clean.trim().trim_start_matches('.').to_string();
+    let clean = if clean.is_empty() { "Datei".to_string() } else { clean };
+    let base = directories::BaseDirs::new()
+        .map(|b| b.cache_dir().join("snap").join("remote"))
+        .ok_or_else(|| UiError::new("Internal", "Kein Cache-Ordner."))?;
+    let dir = base.join(&hash[..16]);
+    std::fs::create_dir_all(&dir).map_err(|e| UiError::new("Internal", e.to_string()))?;
+    let out = dir.join(&clean);
+    let res = d.request(Request::Download { target: hash, output: Some(out.clone()), force: true }).await?;
+    if res.get("path").is_none() {
+        // Gerät gerade nicht erreichbar: Auftrag liegt in der Warteschlange.
+        return Ok(res);
+    }
+    open_path(app, out.to_string_lossy().into_owned()).await?;
+    Ok(res)
+}
+
 #[tauri::command]
 pub async fn clipboard_send(d: State<'_, Daemon>, device: String, text: String) -> UiResult<Value> {
     if text.len() > 64 * 1024 {

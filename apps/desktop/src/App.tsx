@@ -8,15 +8,16 @@ import Photos from "./Photos";
 import { Backups, Devices, SettingsPage } from "./Pages";
 import { LinksPage, StoragePage } from "./Tools";
 import { DropPage, OfferDialog } from "./Drop";
-import { drop, type IncomingOffer } from "./api";
+import { drop, type IncomingOffer, api3, type Device } from "./api";
 import { startAlarm } from "./ring";
 import { VaultPage } from "./Vault";
 import { SecurityPage } from "./Security";
+import { parseRemote, RemoteExplorer, remotePath } from "./Remote";
 
 /** Ein Tab: Ordner (mit Verlauf), Suche, Fotos oder Papierkorb. */
 export interface Tab {
   id: number;
-  kind: "folder" | "photos" | "trash" | "devices" | "backups" | "settings" | "links" | "storage" | "drop" | "vault" | "security";
+  kind: "folder" | "photos" | "trash" | "devices" | "backups" | "settings" | "links" | "storage" | "drop" | "vault" | "security" | "remote";
   path: string;
   history: string[];
   index: number;
@@ -37,6 +38,14 @@ export interface Toast {
 let nextId = 1;
 export const newTab = (kind: Tab["kind"], path: string): Tab => ({ id: nextId++, kind, path, history: [path], index: 0 });
 
+/** Namen der gekoppelten Geräte (für Tab-Titel der Geräte-Ansicht). */
+const deviceNames = new Map<string, string>();
+
+function remoteTitle(path: string): string {
+  const { device, trail } = parseRemote(path);
+  return trail.length > 0 ? trail[trail.length - 1] : deviceNames.get(device) ?? t("Gerät");
+}
+
 function tabTitle(tb: Tab, home: string): string {
   if (tb.kind === "photos") return t("Fotos");
   if (tb.kind === "trash") return t("Papierkorb");
@@ -47,6 +56,7 @@ function tabTitle(tb: Tab, home: string): string {
   if (tb.kind === "vault") return t("Tresor");
   if (tb.kind === "security") return t("Sicherheit");
   if (tb.kind === "drop") return t("Snap Drop");
+  if (tb.kind === "remote") return remoteTitle(tb.path);
   if (tb.kind === "storage") return `${t("Speicher")}: ${baseName(tb.path)}`;
   if (tb.path === home) return t("Persönlicher Ordner");
   return baseName(tb.path);
@@ -62,6 +72,8 @@ export default function App() {
   const [events, setEvents] = useState<DaemonEvent | null>(null);
   const [starting, setStarting] = useState(false);
   const [incoming, setIncoming] = useState<IncomingOffer | null>(null);
+  // Gekoppelte Geräte für die Seitenleiste (mit Erreichbarkeit)
+  const [devices, setDevices] = useState<Device[]>([]);
   // Gerät finden: wer gerade klingeln lässt, und wie der Ton zu stoppen ist
   const [ringing, setRinging] = useState<string | null>(null);
   const stopAlarm = useRef<(() => void) | null>(null);
@@ -162,6 +174,28 @@ export default function App() {
   useEffect(() => {
     if (tabs.length === 0 && places.length > 0) setTabs([newTab("folder", home)]);
   }, [places, home, tabs.length]);
+
+  // Geräte laden: beim Start, bei Kopplungs-Ereignissen und alle 30 s (Erreichbarkeit)
+  const loadDevices = useCallback(() => {
+    api3
+      .devices()
+      .then((r) => {
+        const list = r.devices ?? [];
+        list.forEach((d) => deviceNames.set(d.node_id, d.name));
+        setDevices(list);
+      })
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!up) return;
+    loadDevices();
+    const id = window.setInterval(loadDevices, 30_000);
+    return () => window.clearInterval(id);
+  }, [up, loadDevices]);
+  useEffect(() => {
+    const ty = (events as { type?: string } | null)?.type ?? "";
+    if (/^(Pair|Device|Peer)/.test(ty)) loadDevices();
+  }, [events, loadDevices]);
 
   const tab = tabs[Math.min(active, tabs.length - 1)];
 
@@ -271,7 +305,7 @@ export default function App() {
               title={tb.kind === "folder" ? tb.path : undefined}
             >
               {(() => {
-                const I = { photos: Icon.photos, trash: Icon.bin, devices: Icon.devices, backups: Icon.backup, settings: Icon.settings, links: Icon.link, storage: Icon.chart, drop: Icon.nearby, vault: Icon.vault, security: Icon.shield, folder: Icon.home }[tb.kind];
+                const I = { photos: Icon.photos, trash: Icon.bin, devices: Icon.devices, backups: Icon.backup, settings: Icon.settings, links: Icon.link, storage: Icon.chart, drop: Icon.nearby, vault: Icon.vault, security: Icon.shield, remote: Icon.devices, folder: Icon.home }[tb.kind];
                 return <I />;
               })()}
               <span className="label">{tabTitle(tb, home)}</span>
@@ -291,7 +325,7 @@ export default function App() {
         </button>
       </TitleBar>
       <div className="body">
-        <Sidebar places={places} tab={tab} onGo={navigate} />
+        <Sidebar places={places} devices={devices} tab={tab} onGo={navigate} />
         <div className="main">
           {tab?.kind === "photos" ? (
             <Photos notify={notify} />
@@ -309,6 +343,14 @@ export default function App() {
             <VaultPage notify={notify} />
           ) : tab?.kind === "drop" ? (
             <DropPage notify={notify} />
+          ) : tab?.kind === "remote" ? (
+            <RemoteExplorer
+              key={tab.id}
+              path={tab.path}
+              deviceName={deviceNames.get(parseRemote(tab.path).device) ?? t("Gerät")}
+              navigate={(p) => navigate("remote", p)}
+              notify={(text, error) => notify({ text, error })}
+            />
           ) : tab?.kind === "storage" ? (
             <StoragePage key={tab.path} path={tab.path} notify={notify} onOpen={(dir) => updateTab(tab.id, (x) => ({ ...x, path: dir }))} />
           ) : tab ? (
@@ -326,7 +368,7 @@ export default function App() {
                 updateTab(tab.id, (t) => {
                   const index = Math.max(0, Math.min(t.history.length - 1, t.index + delta));
                   const path = t.history[index];
-                  const special = path.endsWith(":") ? (path.slice(0, -1) as Tab["kind"]) : "folder";
+                  const special = path.startsWith("remote:") ? "remote" : path.endsWith(":") ? (path.slice(0, -1) as Tab["kind"]) : "folder";
                   return { ...t, index, path, kind: special };
                 })
               }
@@ -384,8 +426,9 @@ function TitleBar({ win, children }: { win: ReturnType<typeof getCurrentWindow>;
   );
 }
 
-function Sidebar({ places, tab, onGo }: { places: Place[]; tab?: Tab; onGo: (k: Tab["kind"], p: string) => void }) {
+function Sidebar({ places, devices, tab, onGo }: { places: Place[]; devices: Device[]; tab?: Tab; onGo: (k: Tab["kind"], p: string) => void }) {
   const is = (kind: Tab["kind"], path: string) => tab?.kind === kind && (kind !== "folder" || tab.path === path);
+  const onDevice = (id: string) => tab?.kind === "remote" && parseRemote(tab.path).device === id;
   return (
     <nav className="sidebar">
       {places.map((p) => {
@@ -397,6 +440,19 @@ function Sidebar({ places, tab, onGo }: { places: Place[]; tab?: Tab; onGo: (k: 
           </button>
         );
       })}
+      {devices.length > 0 && <h4>{t("Geräte")}</h4>}
+      {devices.map((d) => (
+        <button
+          key={d.node_id}
+          className={`navitem${onDevice(d.node_id) ? " active" : ""}`}
+          onClick={() => onGo("remote", remotePath(d.node_id, []))}
+          title={d.online ? t("{name} – erreichbar", { name: d.name }) : t("{name} – gerade nicht erreichbar", { name: d.name })}
+        >
+          <Icon.devices size={16} />
+          <span>{d.name}</span>
+          <span className={`dot${d.online ? " on" : ""}`} />
+        </button>
+      ))}
       <h4>{t("Snap")}</h4>
       <button className={`navitem${is("photos", "") ? " active" : ""}`} onClick={() => onGo("photos", "photos:")}>
         <Icon.photos size={16} />
