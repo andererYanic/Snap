@@ -159,6 +159,18 @@ android {
             java.srcDirs += uniffiOut
         }
     }
+    // Für Releases (-PsnapSplitAbi=true): zusätzlich je Architektur eine eigene, kleinere APK.
+    // Die native Bibliothek liegt unkomprimiert in der APK (extractNativeLibs=false), eine APK für
+    // alle Architekturen belegt am Handy daher den Platz aller drei; die passende APK nur ein Drittel.
+    // Gleicher versionCode für alle: Wechsel zwischen ihnen ist ein normales Update.
+    splits {
+        abi {
+            enable findProperty("snapSplitAbi") == "true"
+            reset()
+            include(*abiTargets)
+            universalApk true
+        }
+    }
 }
 
 tasks.register("buildRustCore", Exec) {

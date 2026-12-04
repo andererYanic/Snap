@@ -9,11 +9,17 @@ größer):
 
 | Datei | Inhalt |
 |---|---|
-| `snap-<version>.apk` | Android-App, mit dem eigenen Release-Schlüssel signiert (arm64, armv7, x86_64) |
+| `snap-<version>-arm64-v8a.apk` | Android-App für fast alle Handys seit etwa 2017 (64 Bit) – kleinste Wahl, empfohlen |
+| `snap-<version>-armeabi-v7a.apk` | Android-App für ältere 32-Bit-Handys |
+| `snap-<version>-x86_64.apk` | Android-App für Emulatoren und x86-Tablets |
+| `snap-<version>.apk` | Android-App für alle drei Architekturen (etwa dreimal so groß; für bestehende Obtainium-Einträge) |
 | `snap-daemon-<version>-linux-x86_64.tar.gz` | Dienst und CLI `space-daemon` |
 | `snap-<version>.flatpak` | Desktop-App mit Dienst (Flatpak-Bündel) |
 | `sbom-*.cdx.json` | Stücklisten (CycloneDX) aller Rust- und npm-Abhängigkeiten |
 | `SHA256SUMS` | Prüfsummen aller Dateien |
+
+Alle APKs sind mit dem eigenen Release-Schlüssel signiert und haben denselben versionCode; ein
+Wechsel zwischen ihnen ist ein normales Update ohne Datenverlust.
 
 **Versionen:** `VERSION` bzw. das Tag ist maßgeblich. Aus `vX.Y.Z` wird die Android-Version `X.Y.Z` mit
 `versionCode = X·10000 + Y·100 + Z` (Y und Z unter 100), damit jede neue Version als Update über
