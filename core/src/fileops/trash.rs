@@ -161,6 +161,45 @@ fn ensure_own_dir(dir: &Path, check_owner: bool) -> Result<()> {
     Ok(())
 }
 
+/// Ist der Fehler „Umbenennen über Laufwerksgrenzen“ (EXDEV)?
+fn is_cross_device(e: &anyhow::Error) -> bool {
+    e.chain().filter_map(|c| c.downcast_ref::<std::io::Error>()).any(|io| io.raw_os_error() == Some(libc::EXDEV))
+}
+
+/// Einhängepunkt laut `/proc/self/mountinfo` – erkennt auch Bind-Mounts, die `st_dev` nicht
+/// unterscheidet.
+fn mount_point(path: &Path) -> Option<PathBuf> {
+    best_mount(&std::fs::read_to_string("/proc/self/mountinfo").ok()?, path)
+}
+
+/// Längster Einhängepunkt aus `mountinfo`, unter dem `path` liegt.
+fn best_mount(mountinfo: &str, path: &Path) -> Option<PathBuf> {
+    mountinfo
+        .lines()
+        .filter_map(|l| l.split(' ').nth(4))
+        .map(unescape_mount)
+        .filter(|m| path.starts_with(m))
+        .max_by_key(|m| m.as_os_str().len())
+}
+
+/// `mountinfo` kodiert Leerzeichen, Tab, Zeilenumbruch und `\` oktal (`\040` …).
+fn unescape_mount(s: &str) -> PathBuf {
+    use std::os::unix::ffi::OsStringExt;
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'\\' && i + 3 < b.len() && b[i + 1..i + 4].iter().all(|c| (b'0'..=b'7').contains(c)) {
+            out.push((b[i + 1] - b'0') * 64 + (b[i + 2] - b'0') * 8 + (b[i + 3] - b'0'));
+            i += 4;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    PathBuf::from(std::ffi::OsString::from_vec(out))
+}
+
 /// Einhängepunkt (topdir) des Laufwerks, auf dem `path` liegt.
 fn mount_root(path: &Path) -> Result<PathBuf> {
     let dev = std::fs::symlink_metadata(path)?.dev();
@@ -210,7 +249,11 @@ impl Trash {
         if Some(dev) == self.home_dev() {
             return Ok(self.home_dir());
         }
-        let top = mount_root(path)?;
+        Ok(self.dir_on(mount_root(path)?))
+    }
+
+    /// Papierkorb eines Laufwerks mit Einhängepunkt `top`.
+    fn dir_on(&self, top: PathBuf) -> TrashDir {
         let uid = crate::secure_fs::current_uid();
         // $topdir/.Trash nur, wenn es ein echter Ordner mit Sticky-Bit ist (Spezifikation).
         let shared = top.join(".Trash");
@@ -218,11 +261,11 @@ impl Trash {
             if m.is_dir() && m.permissions().mode() & 0o1000 != 0 {
                 let dir = shared.join(uid.to_string());
                 if ensure_own_dir(&dir, self.check_owner).is_ok() {
-                    return Ok(TrashDir { base: dir, topdir: Some(top) });
+                    return TrashDir { base: dir, topdir: Some(top) };
                 }
             }
         }
-        Ok(TrashDir { base: top.join(format!(".Trash-{uid}")), topdir: Some(top) })
+        TrashDir { base: top.join(format!(".Trash-{uid}")), topdir: Some(top) }
     }
 
     /// Verschiebt eine Datei oder einen Ordner in den Papierkorb. Gibt die Kennung
@@ -238,6 +281,21 @@ impl Trash {
             api_bail!(InvalidInput, "Ungültiger Dateiname: {}", path.display());
         };
         let td = self.dir_for(path)?;
+        match self.move_into(path, &name, &td) {
+            // Gleiches Laufwerk, aber anderer Einhängepunkt (Bind-Mount, z. B. im Flatpak oder in
+            // Containern): Umbenennen geht nicht. Dann der Papierkorb dieses Einhängepunkts.
+            Err(e) if is_cross_device(&e) => match mount_point(path) {
+                Some(top) if td.topdir.as_deref() != Some(top.as_path()) && path.starts_with(&top) => self
+                    .move_into(path, &name, &self.dir_on(top))
+                    .with_context(|| format!("{} liegt auf einem anderen Laufwerk als der Papierkorb", path.display())),
+                _ => Err(e),
+            },
+            r => r,
+        }
+    }
+
+    /// Verschiebt `path` in den Papierkorb `td` (legt `.trashinfo` und Eintrag an).
+    fn move_into(&self, path: &Path, name: &str, td: &TrashDir) -> Result<PathBuf> {
         if path.starts_with(&td.base) {
             api_bail!(InvalidInput, "Der Papierkorb selbst kann nicht in den Papierkorb verschoben werden.");
         }
@@ -252,7 +310,7 @@ impl Trash {
         let content =
             format!("[Trash Info]\nPath={}\nDeletionDate={date}\n", percent_encode(stored.as_os_str().as_bytes()));
         for n in 1..10_000u32 {
-            let candidate = if n == 1 { name.clone() } else { numbered(&name, n) };
+            let candidate = if n == 1 { name.to_string() } else { numbered(name, n) };
             let info_path = td.info().join(format!("{candidate}{INFO_EXT}"));
             let file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&info_path);
             let mut file = match file {
@@ -432,6 +490,26 @@ fn numbered(name: &str, n: u32) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn einhaengepunkte_aus_mountinfo() {
+        let info = "22 1 8:2 / / rw - ext4 /dev/sda2 rw\n\
+                    40 22 8:2 /home /home rw - ext4 /dev/sda2 rw\n\
+                    41 40 8:2 /home/a/.local/share/x /home/a/.var/app/de.snap.desktop/data rw - ext4 /dev/sda2 rw\n\
+                    42 22 8:17 / /mnt/Meine\\040Platte rw - ext4 /dev/sdb1 rw\n";
+        assert_eq!(best_mount(info, Path::new("/home/a/Bild.jpg")), Some(PathBuf::from("/home")));
+        assert_eq!(
+            best_mount(info, Path::new("/home/a/.var/app/de.snap.desktop/data/Trash")),
+            Some(PathBuf::from("/home/a/.var/app/de.snap.desktop/data"))
+        );
+        assert_eq!(best_mount(info, Path::new("/mnt/Meine Platte/x")), Some(PathBuf::from("/mnt/Meine Platte")));
+        assert_eq!(best_mount(info, Path::new("/etc/x")), Some(PathBuf::from("/")));
+        // Nur ganze Pfadteile zählen
+        assert_eq!(best_mount(info, Path::new("/homeoffice/x")), Some(PathBuf::from("/")));
+        let e: anyhow::Error = std::io::Error::from_raw_os_error(libc::EXDEV).into();
+        assert!(is_cross_device(&e.context("außen")));
+        assert!(!is_cross_device(&anyhow::anyhow!("anders")));
+    }
 
     #[test]
     fn parser_is_strict() {
