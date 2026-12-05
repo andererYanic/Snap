@@ -225,6 +225,7 @@ export function DropSendDialog({ paths, notify, onClose }: { paths: string[]; no
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [sendId, setSendId] = useState<number | null>(null);
   const [checkCode, setCheckCode] = useState<string | null>(null);
+  const [pushed, setPushed] = useState(false);
   const [code, setCode] = useState("");
   const [people, setPeople] = useState<DropContact[]>([]);
   // Frist: beim Empfänger nach so vielen Sekunden in den Papierkorb (0 = behalten)
@@ -243,6 +244,7 @@ export function DropSendDialog({ paths, notify, onClose }: { paths: string[]; no
     const sub = onDaemonEvent((ev) => {
       if (ev.type === "DropNearbyChanged") refresh();
       if (ev.type === "DropSending") setCheckCode(String(ev.code));
+      if (ev.type === "DropWaking") setPushed(true);
       if (ev.type === "DropProgress" && !ev.incoming) {
         setSendId(Number(ev.id));
         setProgress({ done: Number(ev.done_bytes), total: Number(ev.total_bytes) });
@@ -273,6 +275,7 @@ export function DropSendDialog({ paths, notify, onClose }: { paths: string[]; no
     const id = `contact:${c.key}`;
     setBusy(id);
     setProgress(null);
+    setPushed(false);
     drop
       .sendToContact(c.key, paths, expire || null)
       .then((r) => {
@@ -352,7 +355,9 @@ export function DropSendDialog({ paths, notify, onClose }: { paths: string[]; no
                     {mine
                       ? progress && progress.total > 0
                         ? `${humanSize(progress.done)} / ${humanSize(progress.total)}`
-                        : t("Wartet auf Annahme …")
+                        : pushed && !checkCode
+                          ? t("Wird über den Push-Dienst geweckt …")
+                          : t("Wartet auf Annahme …")
                       : t("Von überall senden – verschlüsselt, auch übers Internet")}
                   </span>
                 </span>

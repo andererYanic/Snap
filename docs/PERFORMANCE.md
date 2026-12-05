@@ -1108,3 +1108,28 @@ Was im Leerlauf von „Auch über WLAN“ („Wecken dürfen: Nur Kontakte“) w
   ist das Ziel des UnifiedPush-Weckens (nächster Schritt).
 - In Snap läuft im Hintergrund weiterhin der ganze Kern (Geräte-Abgleich, Zwischenablage,
   Fernzugriff gekoppelter Geräte); schlank wird nur der Drop-Teil.
+
+## Review 67 – Wecken über UnifiedPush (2026-12-05)
+
+Messung `drop/crates/snap-drop/tests/perf.rs::drop_push` (Release, Loopback):
+
+| Vorgang | Zeit |
+|---|---|
+| Push-Adresse prüfen | 0,5 µs |
+| HTTP-Client für die Weck-Nachricht bauen (TLS-Wurzeln, festgehaltene IP) | 6 µs |
+| Push-Adresse übergeben (`snap/drop/push/1`, gegenseitig geprüft) | 3,5 ms |
+| Schlafender Kontakt → Weck-Nachricht geht raus | 3,0 s (vorher 8 s) |
+
+- Die erste Messung ergab 8 s bis zur Weck-Nachricht: Der Sender wartete die volle
+  Verbindungs-Zeitgrenze ab. Jetzt prüft er bei weckbaren Kontakten vorab 3 s lang die
+  Erreichbarkeit (eigene kurze Verbindung über `snap/drop/push/1`, ohne Datei-Vorbereitung) und
+  weckt danach sofort. Eine unnötige Weck-Nachricht an ein waches, aber langsam erreichbares Gerät
+  kostet dort nur einen kurzen Dienststart.
+- Keine dauerhafte Last: Der HTTP-Client entsteht nur je Weck-Nachricht (höchstens alle 20 s je
+  Kontakt) und hält keine Verbindung offen. Übergaben laufen im Hintergrund mit wachsendem Abstand
+  (30 s bis 30 min).
+- Android: Der Abgleich der Anmeldungen läuft beim Öffnen und Verlassen der App im Hintergrund,
+  meldet jeden Kontakt höchstens einmal am Tag neu an und fasst den Kern gar nicht an, solange
+  Push nie eingeschaltet war. Die Prüfung einer Weck-Nachricht (HMAC über höchstens 3 Epochen) läuft
+  ohne den Rust-Kern.
+- Keine GUI-Abfrage ist betroffen; alles läuft in Hintergrundaufgaben.

@@ -1165,6 +1165,7 @@ fn describe_event(e: &Event) -> String {
         Event::Ring { secs: 0, .. } => "🔕 Klingeln beendet".to_string(),
         Event::Ring { name, secs, .. } => format!("🔔 '{name}' lässt dieses Gerät {secs} s klingeln"),
         Event::DropSending { code, .. } => format!("🔐 Prüfcode der Sendung: {code}"),
+        Event::DropWaking { peer, .. } => format!("⏰ '{peer}' wird über seinen Push-Dienst geweckt …"),
         Event::PairConfirm { code, name } => format!("🔐 '{name}' möchte sich koppeln – Prüfcode {code}"),
         Event::PairConfirmClosed => "🔐 Kopplung nicht bestätigt".to_string(),
         Event::PairCode { code } => format!("🔐 Prüfcode {code} – auf dem anderen Gerät bestätigen"),

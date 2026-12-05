@@ -138,6 +138,7 @@ impl From<DropEvent> for Event {
             }
             DropEvent::DropOfferClosed { id, reason } => Event::DropOfferClosed { id, reason },
             DropEvent::DropSending { id, code } => Event::DropSending { id, code },
+            DropEvent::DropWaking { id, peer } => Event::DropWaking { id, peer },
             DropEvent::DropProgress { id, incoming, done_bytes, total_bytes } => {
                 Event::DropProgress { id, incoming, done_bytes, total_bytes }
             }
@@ -174,6 +175,7 @@ mod tests {
             },
             DropEvent::DropOfferClosed { id: 1, reason: "timeout".into() },
             DropEvent::DropSending { id: 2, code: "654321".into() },
+            DropEvent::DropWaking { id: 2, peer: "Ben".into() },
             DropEvent::DropProgress { id: 2, incoming: false, done_bytes: 1, total_bytes: 2 },
             DropEvent::DropFinished {
                 id: 2,
