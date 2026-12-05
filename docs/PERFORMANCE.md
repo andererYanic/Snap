@@ -1080,3 +1080,31 @@ Dienst nur, wenn keine Verbindung zustande kommt (wie bisher bis zu 5 s Warten i
 asynchron, die Oberfläche blockiert nicht). Läuft der Dienst schon seit der Anmeldung, verbindet
 sich das Fenster sofort; beim Schließen bleibt er bestehen, das nächste Öffnen spart den Start von
 Index, Netzwerk und Datenbank. Keine Messung nötig (kein neuer heißer Pfad).
+
+## Review 66 – Schlanker Dauerbetrieb von Snap Drop (2026-12-05)
+
+Messung `drop/crates/snap-drop/tests/perf.rs::drop_ruhen` (Release, Loopback):
+
+| Vorgang | Zeit |
+|---|---|
+| Erstes Ruhen inkl. Start des Fern-Endpunkts | 3,6 ms |
+| Wecken aus dem Ruhen (Sitzung für die Nähe starten) | 1,1 ms |
+| Zurück ins Ruhen (Sitzung beenden) | 0,16 ms |
+| Ruhen verlängern (der Dienst alle 10 min) | 8,7 µs |
+
+Was im Leerlauf von „Auch über WLAN“ („Wecken dürfen: Nur Kontakte“) wegfällt:
+
+| | vorher | jetzt (ruhend) |
+|---|---|---|
+| Iroh-Endpunkte (je mit Netzprüfung alle 20–26 s) | 2 (Nähe + Fern) | 1 (Fern) |
+| mDNS-Bekanntmachung | ja | nein |
+| Multicast-Sperre (WLAN reicht jedes Multicast-Paket durch) | dauerhaft | nein |
+| Bluetooth-Werbung | dauerhaft | nein |
+| Prüfung des Dienstes | alle 15 s | alle 2 min |
+
+- Alle Aufrufe kommen aus dem Hintergrunddienst, nicht aus der Oberfläche; keiner blockiert
+  länger als wenige Millisekunden.
+- Der verbleibende Fern-Endpunkt ist der Preis für „von überall“; ihn im Leerlauf ganz zu sparen
+  ist das Ziel des UnifiedPush-Weckens (nächster Schritt).
+- In Snap läuft im Hintergrund weiterhin der ganze Kern (Geräte-Abgleich, Zwischenablage,
+  Fernzugriff gekoppelter Geräte); schlank wird nur der Drop-Teil.
