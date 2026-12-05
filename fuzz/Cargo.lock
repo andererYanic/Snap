@@ -4413,6 +4413,7 @@ dependencies = [
  "iroh",
  "libc",
  "mdns-sd",
+ "reqwest",
  "serde",
  "serde_json",
  "sha2",
