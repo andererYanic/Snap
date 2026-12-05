@@ -178,6 +178,11 @@ pub enum Event {
         id: u64,
         code: String,
     },
+    /// Kontakt war nicht erreichbar und wird über seinen Push-Dienst geweckt (bis zu 30 Sekunden).
+    DropWaking {
+        id: u64,
+        peer: String,
+    },
     /// Fortschritt einer Drop-Übertragung (höchstens 4× pro Sekunde).
     DropProgress {
         id: u64,
