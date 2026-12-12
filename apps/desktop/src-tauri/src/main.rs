@@ -60,9 +60,7 @@ fn main() {
     // abschalten, sofern der Nutzer nichts anderes vorgegeben hat. Muss vor dem Start von
     // WebKitGTK gesetzt werden; an dieser Stelle läuft noch kein weiterer Thread.
     #[cfg(target_os = "linux")]
-    if std::env::var_os("WAYLAND_DISPLAY").is_some()
-        && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none()
-    {
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
         std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     }
 
