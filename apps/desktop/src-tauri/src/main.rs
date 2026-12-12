@@ -55,6 +55,15 @@ async fn thumbnail(daemon: &Daemon, uri: &tauri::http::Uri) -> HttpResponse<Vec<
 }
 
 fn main() {
+    // WebKitGTK stürzt unter Wayland bei manchen Treiber-/Compositor-Kombinationen schon beim
+    // Start mit einem DMABUF-Protokollfehler ab (Wayland-Fehler 71). Den DMABUF-Renderer dort
+    // abschalten, sofern der Nutzer nichts anderes vorgegeben hat. Muss vor dem Start von
+    // WebKitGTK gesetzt werden; an dieser Stelle läuft noch kein weiterer Thread.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() && std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+    }
+
     let daemon = match Daemon::from_config() {
         Ok(d) => d,
         Err(e) => {
