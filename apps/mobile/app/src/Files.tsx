@@ -24,6 +24,7 @@ import TextViewer, { isText } from './TextViewer';
 import { ApkSheet, isApk } from './Apk';
 import ArchiveViewer, { isArchiveListable } from './ArchiveViewer';
 import StoragePage from './Storage';
+import Invoices from './Invoices';
 import SvgViewer, { isSvg } from './SvgViewer';
 import { planRename, renameProblem, type RenameMode } from './rename';
 import * as places from './places';
@@ -157,6 +158,7 @@ export default function Files({ theme, root, notify, selectionChanged, bottomSlo
   const [remoteDev, setRemoteDev] = useState<RemoteDevice | null>(null);
   const [storage, setStorage] = useState<{ total: number; free: number } | null>(null);
   const [analyze, setAnalyze] = useState(false);
+  const [invoice, setInvoice] = useState(false);
   const [folders, setFolders] = useState<[string, string][]>([]);
   // Favoriten und zuletzt geöffnete Dateien (lokal)
   const [favs, setFavs] = useState<places.Place[]>([]);
@@ -1180,6 +1182,7 @@ export default function Files({ theme, root, notify, selectionChanged, bottomSlo
         actions={[
           { icon: 'folder', label: t('Neuer Ordner'), onPress: () => setNaming({ mode: 'folder', value: t('Neuer Ordner') }) },
           { icon: 'document', label: t('Neue Textdatei'), onPress: () => setNaming({ mode: 'file', value: `${t('Neue Textdatei')}.txt` }) },
+          { icon: 'edit', label: t('Neue Rechnung'), onPress: () => setInvoice(true) },
         ]}
       />
       <BottomSheet visible={sheet === 'more'} theme={theme} onClose={() => setSheet(null)} actions={moreActions} />
@@ -1249,6 +1252,8 @@ export default function Files({ theme, root, notify, selectionChanged, bottomSlo
           onOpenFolder={(dir) => { setAnalyze(false); go(dir, 'forward'); }}
         />
       )}
+
+      {invoice && <Invoices theme={theme} notify={notify} onClose={() => setInvoice(false)} />}
 
       <Modal visible={!!bulk} transparent animationType="fade" onRequestClose={() => setBulk(null)}>
         <View style={s.modalBg}>

@@ -788,6 +788,27 @@ class SnapCoreModule(private val ctx: ReactApplicationContext) : ReactContextBas
     promise.resolve(ctx.cacheDir.absolutePath)
   }
 
+  /**
+   * Schreibt Base64-Bytes als Datei in den Cache-Ordner `rechnungen` und gibt den Pfad zurück.
+   * Der Name wird auf einen sicheren Dateinamen beschränkt (keine Pfadbestandteile), damit
+   * von der Oberfläche kein Schreiben außerhalb des Ordners möglich ist.
+   */
+  @ReactMethod
+  fun writeCacheFile(name: String, base64: String, promise: Promise) {
+    try {
+      var safe = name.filter { it.isLetterOrDigit() || it == '.' || it == '-' || it == '_' }
+      if (safe.isEmpty() || safe == "." || safe == "..") {
+        safe = "datei"
+      }
+      val dir = java.io.File(ctx.cacheDir, "rechnungen").apply { mkdirs() }
+      val file = java.io.File(dir, safe)
+      file.writeBytes(android.util.Base64.decode(base64, android.util.Base64.DEFAULT))
+      promise.resolve(file.absolutePath)
+    } catch (e: Exception) {
+      promise.reject("write", e.message ?: "Schreiben fehlgeschlagen.")
+    }
+  }
+
   /** Text der Zwischenablage (nur im Vordergrund möglich; sonst null). */
   @ReactMethod
   fun readClipboard(promise: Promise) {

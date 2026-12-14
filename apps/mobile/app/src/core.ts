@@ -172,6 +172,10 @@ export const videoSave = (path: string, p: VideoParams, mode: 'copy' | 'temp'): 
 export const videoProgress = (): Promise<number> => native().videoProgress();
 export const videoCancel = (): void => native().videoCancel();
 export const cacheDir = (): Promise<string> => native().cacheDir();
+
+/** Base64-Bytes als Datei in den Cache schreiben (sicherer Name) und den Pfad zurückgeben. */
+export const writeCacheFile = (name: string, base64: string): Promise<string> =>
+  native().writeCacheFile(name, base64);
 /** Text der Zwischenablage (Android erlaubt das nur, solange die App im Vordergrund ist). */
 export const readClipboard = (): Promise<string | null> => native().readClipboard?.() ?? Promise.resolve(null);
 /** Geöffnete Dateien anderer Geräte aus dem Cache löschen (nach dem Entkoppeln). */
