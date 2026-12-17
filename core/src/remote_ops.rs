@@ -44,7 +44,7 @@ const MAX_FRAME: u32 = 64 * 1024;
 pub const MAX_PATHS: usize = 1_000;
 const IO_TIMEOUT: Duration = Duration::from_secs(10);
 /// So lange wartet der Auftraggeber auf das Ergebnis (große Kopien).
-const REPLY_TIMEOUT: Duration = Duration::from_secs(600);
+pub(crate) const REPLY_TIMEOUT: Duration = Duration::from_secs(600);
 const MAX_CONCURRENT: usize = 4;
 const WINDOW: Duration = Duration::from_secs(3600);
 
@@ -106,6 +106,30 @@ pub enum RemoteOp {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         password: Option<crate::fileops::archive::Password>,
     },
+    /// Öffentlichen Freigabe-Link für eine Datei der Freigabe erstellen. Das Zielgerät verschlüsselt
+    /// die Datei mit seinen eigenen Zugangsdaten und lädt sie hoch; zurück kommt nur der fertige
+    /// Link. Rechte: `link.create` (geräteweit) und `files.read` am Pfad.
+    Link {
+        share: String,
+        path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        days: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_downloads: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        password: Option<String>,
+    },
+    /// Das Freigabe-Link-Ziel dieses Geräts einrichten (Speicher und Zugangsdaten). Recht `link.admin`.
+    LinkSetup {
+        settings: crate::links::LinkSettings,
+    },
+    /// Freigabe-Links dieses Geräts auflisten. Recht `link.create`.
+    /// Leere Struct-Variante (nicht Unit), damit `deny_unknown_fields` auch hier Fremdfelder ablehnt.
+    LinkList {},
+    /// Einen Freigabe-Link dieses Geräts widerrufen. Recht `link.create`.
+    LinkRevoke {
+        id: String,
+    },
 }
 
 /// Längstes Archiv-Passwort.
@@ -165,8 +189,18 @@ impl RemoteOp {
             | RemoteOp::Trash { share, .. }
             | RemoteOp::Purge { share, .. }
             | RemoteOp::Import { share, .. }
-            | RemoteOp::Extract { share, .. } => share,
+            | RemoteOp::Extract { share, .. }
+            | RemoteOp::Link { share, .. } => share,
+            RemoteOp::LinkSetup { .. } | RemoteOp::LinkList {} | RemoteOp::LinkRevoke { .. } => "",
         }
+    }
+
+    /// Link-Operationen laufen über einen eigenen Zweig (keine Freigabe-/Massenschutz-Maschinerie).
+    fn is_link(&self) -> bool {
+        matches!(
+            self,
+            RemoteOp::Link { .. } | RemoteOp::LinkSetup { .. } | RemoteOp::LinkList {} | RemoteOp::LinkRevoke { .. }
+        )
     }
 
     pub fn kind(&self) -> &'static str {
@@ -179,6 +213,10 @@ impl RemoteOp {
             RemoteOp::Purge { .. } => "ops.purge",
             RemoteOp::Import { .. } => "ops.import",
             RemoteOp::Extract { .. } => "ops.extract",
+            RemoteOp::Link { .. } => "link.create",
+            RemoteOp::LinkSetup { .. } => "link.setup",
+            RemoteOp::LinkList {} => "link.list",
+            RemoteOp::LinkRevoke { .. } => "link.revoke",
         }
     }
 
@@ -205,12 +243,32 @@ impl RemoteOp {
             }
             // Ohne Passwort: die Beschreibung landet im Audit-Log und in Bestätigungen.
             RemoteOp::Extract { share, archive, .. } => format!("'{share}/{archive}' entpacken"),
+            // Ohne Passwort: die Beschreibung landet im Audit-Log.
+            RemoteOp::Link { share, path, .. } => format!("Öffentlichen Link für '{share}/{path}' erstellen"),
+            RemoteOp::LinkSetup { .. } => "Freigabe-Link-Ziel einrichten".to_string(),
+            RemoteOp::LinkList {} => "Freigabe-Links auflisten".to_string(),
+            RemoteOp::LinkRevoke { id } => format!("Freigabe-Link {id} widerrufen"),
         }
     }
 
     /// Statische Prüfung ohne Dateisystem (auch für das Fuzz-Ziel).
     pub fn validate(&self) -> Result<()> {
         let bad = |what: &str| -> anyhow::Error { ApiError::new(ErrorCode::InvalidInput, what.to_string()).into() };
+        // Link-Operationen ohne Freigabe-Bezug zuerst prüfen (self.share() ist hier leer).
+        match self {
+            RemoteOp::LinkList {} => return Ok(()),
+            RemoteOp::LinkRevoke { id } => {
+                return if id.is_empty() || id.len() > 64 || !id.bytes().all(|b| b.is_ascii_alphanumeric()) {
+                    Err(bad("Ungültige Link-Kennung"))
+                } else {
+                    Ok(())
+                };
+            }
+            RemoteOp::LinkSetup { settings } => {
+                return settings.validate().map_err(|_| bad("Ungültige Freigabe-Einstellungen"));
+            }
+            _ => {}
+        }
         validate_share_name(self.share()).map_err(|_| bad("Ungültiger Freigabe-Name"))?;
         let rel = |p: &str| validate_rel_path(p).map_err(|_| bad("Ungültiger Pfad"));
         let dir = |p: &str| if p.is_empty() { Ok(()) } else { rel(p) };
@@ -259,6 +317,24 @@ impl RemoteOp {
                 }
                 Ok(())
             }
+            RemoteOp::Link { path, days, max_downloads, password, .. } => {
+                if path.is_empty() {
+                    return Err(bad("Pfad fehlt"));
+                }
+                rel(path)?;
+                if days.is_some_and(|d| d == 0 || d > 3650) {
+                    return Err(bad("Ungültige Gültigkeitsdauer"));
+                }
+                if max_downloads == &Some(0) {
+                    return Err(bad("Ungültiges Download-Limit"));
+                }
+                if password.as_ref().is_some_and(|p| p.is_empty() || p.len() > MAX_PASSWORD) {
+                    return Err(bad("Ungültiges Passwort"));
+                }
+                Ok(())
+            }
+            // Oben bereits mit `return` behandelt.
+            RemoteOp::LinkSetup { .. } | RemoteOp::LinkList {} | RemoteOp::LinkRevoke { .. } => unreachable!(),
         }
     }
 }
@@ -397,6 +473,10 @@ fn prepare(inner: &DaemonInner, op: &RemoteOp) -> Result<Prepared> {
                 weighted: vec![],
                 op: Action::Extract { archive: a, password: password.clone() },
             }
+        }
+        // Link-Operationen werden vorher in serve_link abgezweigt und erreichen prepare nie.
+        RemoteOp::Link { .. } | RemoteOp::LinkSetup { .. } | RemoteOp::LinkList {} | RemoteOp::LinkRevoke { .. } => {
+            unreachable!("Link-Operationen laufen über serve_link")
         }
     })
 }
@@ -577,6 +657,11 @@ async fn serve_inner(inner: &Arc<DaemonInner>, peer: &str, req: OpsRequest) -> R
         api_bail!(PermissionDenied, "Gerät ist nicht gekoppelt");
     }
     let op = req.op;
+    // Link-Operationen laufen über einen eigenen Zweig – ohne Freigabe-Lookup, Massenschutz oder
+    // Genehmigungs-Zwischenspeicher, damit Geheimnisse (Passwort, Zugangsdaten) nie in die DB gelangen.
+    if op.is_link() {
+        return serve_link(inner, peer, op).await;
+    }
     let prepared = match prepare(inner, &op) {
         Ok(p) => p,
         Err(e) => {
@@ -631,6 +716,62 @@ async fn serve_inner(inner: &Arc<DaemonInner>, peer: &str, req: OpsRequest) -> R
         });
     }
     execute(inner, peer, &op, prepared).await
+}
+
+/// Behandelt Freigabe-Link-Operationen eines gekoppelten Geräts. Eigener, isolierter Pfad:
+/// jede Operation prüft ihre Rechte selbst, Geheimnisse werden nie zwischengespeichert.
+async fn serve_link(inner: &Arc<DaemonInner>, peer: &str, op: RemoteOp) -> Result<OpsReply> {
+    if let Err(e) = op.validate() {
+        let _ = inner.db.audit(peer, op.kind(), None, false, Some(&format!("{e:#}")));
+        return Err(e);
+    }
+    let caller = Caller::Device(peer.to_string());
+    let protected = inner.protected_paths();
+    let limit = inner.settings.ops_hourly_limit();
+    let ok =
+        |result: Option<String>, message: String| OpsReply { ok: true, code: None, message, approval_id: None, result };
+    match op {
+        RemoteOp::Link { share, path, days, max_downloads, password } => {
+            let shares = inner.db.list_shares()?;
+            let Some(sh) = shares.into_iter().find(|s| s.name == share) else {
+                api_bail!(NotFound, "Freigabe '{}' gibt es auf diesem Gerät nicht.", share);
+            };
+            let abs = resolve_in_share(Path::new(&sh.root), &path)?;
+            // Nur echte Dateien verlinken – kein Symlink, kein Ordner.
+            let meta = std::fs::symlink_metadata(&abs)
+                .map_err(|_| ApiError::new(ErrorCode::NotFound, "Datei nicht gefunden"))?;
+            if !meta.file_type().is_file() {
+                api_bail!(InvalidInput, "Nur einzelne Dateien lassen sich verlinken.");
+            }
+            // Datei muss lesbar sein (ordnergebunden) UND das Gerät darf Links erstellen (geräteweit).
+            authorize(&inner.db, &protected, &caller, Capability::FilesRead, Some(&abs), "link.create")?;
+            authorize(&inner.db, &protected, &caller, Capability::LinkCreate, None, "link.create")?;
+            if !inner.remote_ops.try_take(peer, 1, limit) {
+                api_bail!(Rejected, "Zu viele Link-Anfragen in kurzer Zeit – bitte später erneut.");
+            }
+            let info = crate::links::create(inner, &abs, days, max_downloads, password).await?;
+            Ok(ok(Some(serde_json::to_string(&info)?), format!("Link erstellt: {}", info.id)))
+        }
+        RemoteOp::LinkSetup { settings } => {
+            authorize(&inner.db, &protected, &caller, Capability::LinkAdmin, None, "link.setup")?;
+            crate::links::setup(inner, settings)?;
+            Ok(ok(None, "Freigabe-Link-Ziel eingerichtet.".to_string()))
+        }
+        RemoteOp::LinkList {} => {
+            authorize(&inner.db, &protected, &caller, Capability::LinkCreate, None, "link.list")?;
+            let (items, _base_url) = crate::links::list(inner)?;
+            Ok(ok(Some(serde_json::to_string(&items)?), format!("{} Freigabe-Links", items.len())))
+        }
+        RemoteOp::LinkRevoke { id } => {
+            authorize(&inner.db, &protected, &caller, Capability::LinkCreate, None, "link.revoke")?;
+            if !inner.remote_ops.try_take(peer, 1, limit) {
+                api_bail!(Rejected, "Zu viele Anfragen in kurzer Zeit – bitte später erneut.");
+            }
+            let info = crate::links::revoke(inner, &id).await?;
+            Ok(ok(Some(serde_json::to_string(&info)?), format!("Link {} widerrufen", info.id)))
+        }
+        _ => unreachable!("serve_link nur für Link-Operationen"),
+    }
 }
 
 /// Bestätigt eine angehaltene Fernoperation und führt sie aus (Rechte werden erneut geprüft).
@@ -808,6 +949,43 @@ mod tests {
         assert!(parse_hash_hex(&"ä".repeat(32)).is_none());
         let too_many = RemoteOp::Trash { share: "F".into(), paths: vec!["a".into(); MAX_PATHS + 1] };
         assert!(too_many.validate().is_err());
+
+        // Link-Operationen: gültige Formen
+        for ok in [
+            &br#"{"v":1,"op":{"op":"Link","share":"F","path":"2024/a.jpg"}}"#[..],
+            br#"{"v":1,"op":{"op":"Link","share":"F","path":"a.jpg","days":7,"max_downloads":3,"password":"geheim12"}}"#,
+            br#"{"v":1,"op":{"op":"LinkList"}}"#,
+            br#"{"v":1,"op":{"op":"LinkRevoke","id":"abc123DEF"}}"#,
+        ] {
+            assert!(decode_request(ok).is_ok(), "{}", String::from_utf8_lossy(ok));
+        }
+        // Link-Operationen: ungültige Formen (Pfadtricks, leere/zu große Werte, Fremdfelder)
+        for bad in [
+            &br#"{"v":1,"op":{"op":"Link","share":"F","path":"../geheim"}}"#[..],
+            br#"{"v":1,"op":{"op":"Link","share":"F","path":"/etc/passwd"}}"#,
+            br#"{"v":1,"op":{"op":"Link","share":"F","path":""}}"#,
+            br#"{"v":1,"op":{"op":"Link","share":"../x","path":"a"}}"#,
+            br#"{"v":1,"op":{"op":"Link","share":"F","path":"a","days":0}}"#,
+            br#"{"v":1,"op":{"op":"Link","share":"F","path":"a","max_downloads":0}}"#,
+            br#"{"v":1,"op":{"op":"Link","share":"F","path":"a","password":""}}"#,
+            br#"{"v":1,"op":{"op":"Link","share":"F","path":"a","extra":1}}"#,
+            br#"{"v":1,"op":{"op":"LinkList","x":1}}"#,
+            br#"{"v":1,"op":{"op":"LinkRevoke","id":""}}"#,
+            br#"{"v":1,"op":{"op":"LinkRevoke","id":"ab/cd"}}"#,
+            br#"{"v":1,"op":{"op":"LinkSetup","settings":{"base_url":"http://evil.example","s3":{"endpoint":"https://x.example","bucket":"b","region":"auto","access_key_id":"k","secret_access_key":"s"}}}}"#,
+        ] {
+            assert!(decode_request(bad).is_err(), "{}", String::from_utf8_lossy(bad));
+        }
+        // Überlanges Passwort und Link-Kennung
+        let long_pw = RemoteOp::Link {
+            share: "F".into(),
+            path: "a".into(),
+            days: None,
+            max_downloads: None,
+            password: Some("x".repeat(MAX_PASSWORD + 1)),
+        };
+        assert!(long_pw.validate().is_err());
+        assert!(RemoteOp::LinkRevoke { id: "x".repeat(65) }.validate().is_err());
     }
 
     #[test]

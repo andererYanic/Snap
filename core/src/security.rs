@@ -6,7 +6,16 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
 /// Rechte, die über das Übliche hinausgehen (für Hinweise).
-const STRONG: &[&str] = &["files.write", "files.delete", "files.purge", "clipboard.write", "device.ring", "admin"];
+const STRONG: &[&str] = &[
+    "files.write",
+    "files.delete",
+    "files.purge",
+    "clipboard.write",
+    "device.ring",
+    "admin",
+    "link.create",
+    "link.admin",
+];
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct DeviceRights {

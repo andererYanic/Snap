@@ -28,7 +28,14 @@ fn check_name(n: &str) {
 fuzz_target!(|data: &[u8]| {
     let Ok(req) = decode_request(data) else { return };
     let share = req.op.share();
-    assert!(!share.is_empty() && !share.contains('/') && share != "..");
+    // Freigabe-gebundene Operationen haben immer eine gültige Freigabe; die Link-Verwaltung
+    // (einrichten, auflisten, widerrufen) bezieht sich auf kein Freigabe und hat eine leere.
+    match &req.op {
+        RemoteOp::LinkSetup { .. } | RemoteOp::LinkList {} | RemoteOp::LinkRevoke { .. } => {
+            assert!(share.is_empty());
+        }
+        _ => assert!(!share.is_empty() && !share.contains('/') && share != ".."),
+    }
     match &req.op {
         RemoteOp::Rename { path, new_name, .. } => {
             check_rel(path, false);
@@ -68,6 +75,22 @@ fuzz_target!(|data: &[u8]| {
                 assert_eq!(format!("{:?}", req.op), format!("{other:?}"));
                 assert_eq!(req.op.summary(), other.summary());
             }
+        }
+        RemoteOp::Link { path, days, max_downloads, password, .. } => {
+            check_rel(path, false);
+            assert!(days.is_none_or(|d| (1..=3650).contains(&d)), "Dauer {days:?}");
+            assert!(max_downloads != &Some(0), "Download-Limit 0");
+            if let Some(pw) = password {
+                assert!(!pw.is_empty() && pw.len() <= MAX_PASSWORD, "Passwortlänge {}", pw.len());
+            }
+        }
+        RemoteOp::LinkSetup { settings } => {
+            // Was die Prüfung besteht, ist eine gültige Einrichtung (https-Basis, vollständige S3-Angaben).
+            assert!(settings.validate().is_ok());
+        }
+        RemoteOp::LinkList {} => {}
+        RemoteOp::LinkRevoke { id } => {
+            assert!(!id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric()), "ID {id:?}");
         }
     }
 });

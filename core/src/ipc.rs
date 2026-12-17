@@ -550,6 +550,32 @@ pub enum Request {
     LinkRevoke {
         id: String,
     },
+    /// Freigabe-Link-Ziel eines gekoppelten Geräts (z. B. des Servers) einrichten.
+    RemoteLinkSetup {
+        device: String,
+        settings: crate::links::LinkSettings,
+    },
+    /// Öffentlichen Link für eine Datei in einer Freigabe eines gekoppelten Geräts erstellen.
+    RemoteLinkCreate {
+        device: String,
+        share: String,
+        path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        days: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_downloads: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        password: Option<String>,
+    },
+    /// Freigabe-Links eines gekoppelten Geräts auflisten.
+    RemoteLinkList {
+        device: String,
+    },
+    /// Einen Freigabe-Link eines gekoppelten Geräts widerrufen.
+    RemoteLinkRevoke {
+        device: String,
+        id: String,
+    },
     /// Speicheranalyse eines indexierten Ordners (Unterordner, Dateitypen, größte Dateien).
     SpaceUsage {
         path: PathBuf,
