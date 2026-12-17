@@ -36,10 +36,15 @@ pub enum Capability {
     Ring,
     /// Fernverwaltung (Einstellungen, Kopplungen) – für Geräte noch gesperrt.
     Admin,
+    /// Öffentliche Freigabe-Links erstellen, auflisten und widerrufen – nie Standard.
+    /// Gilt geräteweit; welche Dateien verlinkt werden dürfen, entscheidet zusätzlich `files.read`.
+    LinkCreate,
+    /// Das Freigabe-Link-Ziel dieses Geräts einrichten (Speicher und Zugangsdaten) – nie Standard.
+    LinkAdmin,
 }
 
 impl Capability {
-    pub const ALL: [Capability; 9] = [
+    pub const ALL: [Capability; 11] = [
         Capability::CatalogRead,
         Capability::FilesRead,
         Capability::FilesWrite,
@@ -49,6 +54,8 @@ impl Capability {
         Capability::Clipboard,
         Capability::Ring,
         Capability::Admin,
+        Capability::LinkCreate,
+        Capability::LinkAdmin,
     ];
 
     pub fn as_str(&self) -> &'static str {
@@ -62,6 +69,8 @@ impl Capability {
             Capability::Clipboard => "clipboard.write",
             Capability::Ring => "device.ring",
             Capability::Admin => "admin",
+            Capability::LinkCreate => "link.create",
+            Capability::LinkAdmin => "link.admin",
         }
     }
 
@@ -203,6 +212,12 @@ pub fn required_capability(req: &Request) -> Capability {
         | Request::ShareAll { .. }
         | Request::ClipboardPending
         | Request::LinkRevoke { .. }
+        // Links auf einem anderen Gerät (Server) steuern: nur lokal; das Zielgerät prüft die
+        // Rechte (link.create / link.admin) selbst über das eigene Protokoll snap/ops/1.
+        | Request::RemoteLinkSetup { .. }
+        | Request::RemoteLinkCreate { .. }
+        | Request::RemoteLinkList { .. }
+        | Request::RemoteLinkRevoke { .. }
         | Request::SpaceUsage { .. }
         | Request::Duplicates { .. }
         | Request::Timeline { .. }

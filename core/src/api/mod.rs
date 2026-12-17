@@ -259,6 +259,37 @@ pub(crate) async fn handle_request(
         Request::LinkList => crate::links::list(inner).map(|(items, base_url)| Response::Links { items, base_url }),
         Request::Drop(r) => snap_drop::api::handle(&inner.drop, r).await.map(Response::Drop),
         Request::LinkRevoke { id } => crate::links::revoke(inner, &id).await.map(Response::Link),
+        Request::RemoteLinkSetup { device, settings } => {
+            let op = crate::remote_ops::RemoteOp::LinkSetup { settings };
+            crate::remote_ops::send_op(inner, &device, op, crate::remote_ops::REPLY_TIMEOUT)
+                .await
+                .and_then(|(_, reply)| remote_link_result(reply))
+                .map(|_| Response::Success { message: "Freigabe-Link-Ziel auf dem Gerät eingerichtet.".into() })
+        }
+        Request::RemoteLinkCreate { device, share, path, days, max_downloads, password } => {
+            let op = crate::remote_ops::RemoteOp::Link { share, path, days, max_downloads, password };
+            crate::remote_ops::send_op(inner, &device, op, crate::remote_ops::REPLY_TIMEOUT)
+                .await
+                .and_then(|(_, reply)| remote_link_result(reply))
+                .and_then(|json| parse_link(&json))
+                .map(Response::Link)
+        }
+        Request::RemoteLinkList { device } => {
+            let op = crate::remote_ops::RemoteOp::LinkList {};
+            crate::remote_ops::send_op(inner, &device, op, crate::remote_ops::REPLY_TIMEOUT)
+                .await
+                .and_then(|(_, reply)| remote_link_result(reply))
+                .and_then(|json| parse_links(&json))
+                .map(|items| Response::Links { items, base_url: None })
+        }
+        Request::RemoteLinkRevoke { device, id } => {
+            let op = crate::remote_ops::RemoteOp::LinkRevoke { id };
+            crate::remote_ops::send_op(inner, &device, op, crate::remote_ops::REPLY_TIMEOUT)
+                .await
+                .and_then(|(_, reply)| remote_link_result(reply))
+                .and_then(|json| parse_link(&json))
+                .map(Response::Link)
+        }
         Request::UploadRuleList => inner.db.upload_rules().map(|rules| Response::UploadRules { rules }),
         Request::UploadRuleRemove { id } => match inner.db.remove_upload_rule(id) {
             Ok(true) => {
@@ -437,6 +468,34 @@ fn request_name(req: &Request) -> Option<&'static str> {
         Request::BackupCheck { .. } => "backup.check",
         Request::BackupRemove { .. } => "backup.remove",
         Request::RemoteThumbnail { .. } => "thumb.remote",
+        Request::RemoteLinkSetup { .. } => "remote.link.setup",
+        Request::RemoteLinkCreate { .. } => "remote.link.create",
+        Request::RemoteLinkList { .. } => "remote.link.list",
+        Request::RemoteLinkRevoke { .. } => "remote.link.revoke",
+    })
+}
+
+/// Wertet die Antwort eines Geräts auf eine Link-Operation aus: Fehler durchreichen, sonst das
+/// (evtl. leere) Ergebnis-JSON zurückgeben.
+fn remote_link_result(reply: crate::remote_ops::OpsReply) -> Result<String> {
+    if reply.ok {
+        Ok(reply.result.unwrap_or_default())
+    } else {
+        Err(crate::api::error::ApiError::new(reply.code.unwrap_or(error::ErrorCode::Internal), reply.message).into())
+    }
+}
+
+/// Einen Link aus der Geräteantwort lesen.
+fn parse_link(json: &str) -> Result<crate::links::LinkInfo> {
+    serde_json::from_str(json).map_err(|e| {
+        crate::api::error::ApiError::new(error::ErrorCode::Internal, format!("Antwort des Geräts unlesbar: {e}")).into()
+    })
+}
+
+/// Eine Liste von Links aus der Geräteantwort lesen.
+fn parse_links(json: &str) -> Result<Vec<crate::links::LinkInfo>> {
+    serde_json::from_str(json).map_err(|e| {
+        crate::api::error::ApiError::new(error::ErrorCode::Internal, format!("Antwort des Geräts unlesbar: {e}")).into()
     })
 }
 
