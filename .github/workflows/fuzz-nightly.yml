@@ -22,15 +22,17 @@ jobs:
         with:
           submodules: true
           persist-credentials: false
+      # Nightly gepinnt (siehe ci.yml): neuere Nightly bricht iroh-blobs. Beim Anheben den
+      # cargo-Aufruf unten (+nightly-…) mitziehen.
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
-          toolchain: nightly
+          toolchain: nightly-2026-12-04
       - uses: taiki-e/install-action@c509219cf42fba86913069efd0ade2458c59337b # v2
         with:
           tool: cargo-fuzz
       - name: 20 Minuten fuzzen
         working-directory: fuzz
-        run: cargo +nightly fuzz run --target x86_64-unknown-linux-gnu ${{ matrix.target }} -- -max_total_time=1200 -rss_limit_mb=2048
+        run: cargo +nightly-2026-12-04 fuzz run --target x86_64-unknown-linux-gnu ${{ matrix.target }} -- -max_total_time=1200 -rss_limit_mb=2048
       - name: Funde sichern
         if: failure()
         uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
