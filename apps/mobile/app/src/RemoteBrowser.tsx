@@ -14,6 +14,7 @@ import type { Theme } from './theme';
 import { isVideo } from './thumbs';
 import { Glyph, Tap, themed } from './ui';
 import { Icon } from './Icon';
+import ServerLinks from './ServerLinks';
 
 export interface RemoteDevice {
   node_id: string;
@@ -70,6 +71,9 @@ export default function RemoteBrowser({ device, theme, notify, onClose, onOpen, 
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pw, setPw] = useState<{ item: CatalogItem; wrong: boolean; value: string } | null>(null);
+  // Öffentliche Freigabe-Links: Ziel-Datei zum Teilen bzw. Verwaltungsansicht.
+  const [linkTarget, setLinkTarget] = useState<{ share: string; path: string; name: string } | null>(null);
+  const [manageLinks, setManageLinks] = useState(false);
   const gen = useRef(0);
 
   const query = useCallback(
@@ -221,6 +225,21 @@ export default function RemoteBrowser({ device, theme, notify, onClose, onOpen, 
     }
   };
 
+  /** Lange drücken: herunterladen oder (für Dateien in einer Freigabe) als öffentlichen Link teilen. */
+  const fileActions = (item: CatalogItem) => {
+    const opts: { text: string; style?: 'cancel'; onPress?: () => void }[] = [
+      { text: t('Herunterladen'), onPress: () => download(item) },
+    ];
+    if (item.share && item.rel_path) {
+      opts.push({
+        text: t('Als Link teilen'),
+        onPress: () => setLinkTarget({ share: item.share!, path: item.rel_path!, name: item.name }),
+      });
+    }
+    opts.push({ text: t('Abbrechen'), style: 'cancel' });
+    Alert.alert(item.name, undefined, opts);
+  };
+
   /** Ordner dieses Geräts hier offline halten – auf Wunsch in beide Richtungen (Zwei-Wege-Sync). */
   const keepInSync = () => {
     const target = `${device.node_id}:${trail.join('/')}`;
@@ -253,6 +272,9 @@ export default function RemoteBrowser({ device, theme, notify, onClose, onOpen, 
           <Text style={s.title} numberOfLines={1}>{title}</Text>
           <Text style={s.crumb} numberOfLines={1}>{crumb}</Text>
         </View>
+        <Pressable onPress={() => setManageLinks(true)} style={s.backBtn} accessibilityLabel={t('Geteilte Links')} android_ripple={{ color: theme.accentSoft as string, borderless: true }}>
+          <Icon name="link" color={theme.text2 as string} />
+        </Pressable>
         {trail.length > 0 && (
           <Pressable onPress={keepInSync} style={s.backBtn} accessibilityLabel={t('Ordner synchron halten')} android_ripple={{ color: theme.accentSoft as string, borderless: true }}>
             <Icon name="restore" color={theme.text2 as string} />
@@ -279,7 +301,7 @@ export default function RemoteBrowser({ device, theme, notify, onClose, onOpen, 
                 <Icon name="chevron" size={20} color={theme.text3 as string} />
               </Tap>
             ) : (
-              <Tap theme={theme} onPress={() => tapFile(r.item)} onLongPress={() => download(r.item)} style={s.row} label={r.item.name}>
+              <Tap theme={theme} onPress={() => tapFile(r.item)} onLongPress={() => fileActions(r.item)} style={s.row} label={r.item.name}>
                 <Glyph name={r.item.name} dir={false} theme={theme} />
                 <View style={s.grow}>
                   <Text style={s.name} numberOfLines={1}>{r.item.name}</Text>
@@ -328,6 +350,19 @@ export default function RemoteBrowser({ device, theme, notify, onClose, onOpen, 
           </View>
         </View>
       </Modal>
+
+      {(linkTarget || manageLinks) && (
+        <ServerLinks
+          device={{ node_id: device.node_id, name: device.name }}
+          target={linkTarget}
+          theme={theme}
+          notify={notify}
+          onClose={() => {
+            setLinkTarget(null);
+            setManageLinks(false);
+          }}
+        />
+      )}
     </Animated.View>
   );
 }

@@ -226,9 +226,12 @@ jobs:
         with:
           submodules: true
           persist-credentials: false
+      # Nightly bewusst gepinnt: eine neuere Nightly (ab ~2026-12-05) scheitert beim Kompilieren
+      # von iroh-blobs ("higher-ranked lifetime error"). Diese Version baut nachweislich. Beim
+      # Anheben auch die cargo-Aufrufe unten (+nightly-…) mitziehen.
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
-          toolchain: nightly
+          toolchain: nightly-2026-12-04
       - uses: taiki-e/install-action@c509219cf42fba86913069efd0ade2458c59337b # v2
         with:
           tool: cargo-fuzz
@@ -237,6 +240,6 @@ jobs:
       - name: Jedes Ziel 60 s
         working-directory: fuzz
         run: |
-          for t in $(cargo +nightly fuzz list); do
-            cargo +nightly fuzz run --target x86_64-unknown-linux-gnu "$t" -- -max_total_time=60 -rss_limit_mb=2048
+          for t in $(cargo +nightly-2026-12-04 fuzz list); do
+            cargo +nightly-2026-12-04 fuzz run --target x86_64-unknown-linux-gnu "$t" -- -max_total_time=60 -rss_limit_mb=2048
           done
