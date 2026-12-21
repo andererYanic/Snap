@@ -41,10 +41,13 @@ pub enum Capability {
     LinkCreate,
     /// Das Freigabe-Link-Ziel dieses Geräts einrichten (Speicher und Zugangsdaten) – nie Standard.
     LinkAdmin,
+    /// Office-Dateien dieses Geräts mit OnlyOffice bearbeiten/ansehen – nie Standard. Welche Dateien,
+    /// entscheidet zusätzlich `files.read` (ansehen) bzw. `files.write` (bearbeiten) am Pfad.
+    OfficeOpen,
 }
 
 impl Capability {
-    pub const ALL: [Capability; 11] = [
+    pub const ALL: [Capability; 12] = [
         Capability::CatalogRead,
         Capability::FilesRead,
         Capability::FilesWrite,
@@ -56,6 +59,7 @@ impl Capability {
         Capability::Admin,
         Capability::LinkCreate,
         Capability::LinkAdmin,
+        Capability::OfficeOpen,
     ];
 
     pub fn as_str(&self) -> &'static str {
@@ -71,6 +75,7 @@ impl Capability {
             Capability::Admin => "admin",
             Capability::LinkCreate => "link.create",
             Capability::LinkAdmin => "link.admin",
+            Capability::OfficeOpen => "office.open",
         }
     }
 
@@ -218,6 +223,8 @@ pub fn required_capability(req: &Request) -> Capability {
         | Request::RemoteLinkCreate { .. }
         | Request::RemoteLinkList { .. }
         | Request::RemoteLinkRevoke { .. }
+        // Office auf einem anderen Gerät (Server) öffnen: nur lokal; das Zielgerät prüft office.open selbst.
+        | Request::RemoteOfficeOpen { .. }
         | Request::SpaceUsage { .. }
         | Request::Duplicates { .. }
         | Request::Timeline { .. }

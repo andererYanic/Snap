@@ -15,6 +15,7 @@ const STRONG: &[&str] = &[
     "admin",
     "link.create",
     "link.admin",
+    "office.open",
 ];
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]

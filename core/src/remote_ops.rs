@@ -130,6 +130,14 @@ pub enum RemoteOp {
     LinkRevoke {
         id: String,
     },
+    /// Eine Office-Datei der Freigabe mit OnlyOffice öffnen (Editor-Config zurückgeben).
+    /// Recht `office.open` + `files.read` (ansehen) bzw. `files.write` (bearbeiten) am Pfad.
+    OfficeOpen {
+        share: String,
+        path: String,
+        #[serde(default)]
+        write: bool,
+    },
 }
 
 /// Längstes Archiv-Passwort.
@@ -190,16 +198,21 @@ impl RemoteOp {
             | RemoteOp::Purge { share, .. }
             | RemoteOp::Import { share, .. }
             | RemoteOp::Extract { share, .. }
-            | RemoteOp::Link { share, .. } => share,
+            | RemoteOp::Link { share, .. }
+            | RemoteOp::OfficeOpen { share, .. } => share,
             RemoteOp::LinkSetup { .. } | RemoteOp::LinkList {} | RemoteOp::LinkRevoke { .. } => "",
         }
     }
 
-    /// Link-Operationen laufen über einen eigenen Zweig (keine Freigabe-/Massenschutz-Maschinerie).
-    fn is_link(&self) -> bool {
+    /// Link- und Office-Operationen laufen über einen eigenen Zweig (keine Freigabe-/Massenschutz-Maschinerie).
+    fn is_special(&self) -> bool {
         matches!(
             self,
-            RemoteOp::Link { .. } | RemoteOp::LinkSetup { .. } | RemoteOp::LinkList {} | RemoteOp::LinkRevoke { .. }
+            RemoteOp::Link { .. }
+                | RemoteOp::LinkSetup { .. }
+                | RemoteOp::LinkList {}
+                | RemoteOp::LinkRevoke { .. }
+                | RemoteOp::OfficeOpen { .. }
         )
     }
 
@@ -217,6 +230,7 @@ impl RemoteOp {
             RemoteOp::LinkSetup { .. } => "link.setup",
             RemoteOp::LinkList {} => "link.list",
             RemoteOp::LinkRevoke { .. } => "link.revoke",
+            RemoteOp::OfficeOpen { .. } => "office.open",
         }
     }
 
@@ -248,6 +262,9 @@ impl RemoteOp {
             RemoteOp::LinkSetup { .. } => "Freigabe-Link-Ziel einrichten".to_string(),
             RemoteOp::LinkList {} => "Freigabe-Links auflisten".to_string(),
             RemoteOp::LinkRevoke { id } => format!("Freigabe-Link {id} widerrufen"),
+            RemoteOp::OfficeOpen { share, path, write } => {
+                format!("'{share}/{path}' mit OnlyOffice {}", if *write { "bearbeiten" } else { "ansehen" })
+            }
         }
     }
 
@@ -332,6 +349,12 @@ impl RemoteOp {
                     return Err(bad("Ungültiges Passwort"));
                 }
                 Ok(())
+            }
+            RemoteOp::OfficeOpen { path, .. } => {
+                if path.is_empty() {
+                    return Err(bad("Pfad fehlt"));
+                }
+                rel(path)
             }
             // Oben bereits mit `return` behandelt.
             RemoteOp::LinkSetup { .. } | RemoteOp::LinkList {} | RemoteOp::LinkRevoke { .. } => unreachable!(),
@@ -474,9 +497,13 @@ fn prepare(inner: &DaemonInner, op: &RemoteOp) -> Result<Prepared> {
                 op: Action::Extract { archive: a, password: password.clone() },
             }
         }
-        // Link-Operationen werden vorher in serve_link abgezweigt und erreichen prepare nie.
-        RemoteOp::Link { .. } | RemoteOp::LinkSetup { .. } | RemoteOp::LinkList {} | RemoteOp::LinkRevoke { .. } => {
-            unreachable!("Link-Operationen laufen über serve_link")
+        // Link-/Office-Operationen werden vorher in serve_special abgezweigt und erreichen prepare nie.
+        RemoteOp::Link { .. }
+        | RemoteOp::LinkSetup { .. }
+        | RemoteOp::LinkList {}
+        | RemoteOp::LinkRevoke { .. }
+        | RemoteOp::OfficeOpen { .. } => {
+            unreachable!("Link-/Office-Operationen laufen über serve_special")
         }
     })
 }
@@ -659,8 +686,8 @@ async fn serve_inner(inner: &Arc<DaemonInner>, peer: &str, req: OpsRequest) -> R
     let op = req.op;
     // Link-Operationen laufen über einen eigenen Zweig – ohne Freigabe-Lookup, Massenschutz oder
     // Genehmigungs-Zwischenspeicher, damit Geheimnisse (Passwort, Zugangsdaten) nie in die DB gelangen.
-    if op.is_link() {
-        return serve_link(inner, peer, op).await;
+    if op.is_special() {
+        return serve_special(inner, peer, op).await;
     }
     let prepared = match prepare(inner, &op) {
         Ok(p) => p,
@@ -718,9 +745,9 @@ async fn serve_inner(inner: &Arc<DaemonInner>, peer: &str, req: OpsRequest) -> R
     execute(inner, peer, &op, prepared).await
 }
 
-/// Behandelt Freigabe-Link-Operationen eines gekoppelten Geräts. Eigener, isolierter Pfad:
+/// Behandelt Link- und Office-Operationen eines gekoppelten Geräts. Eigener, isolierter Pfad:
 /// jede Operation prüft ihre Rechte selbst, Geheimnisse werden nie zwischengespeichert.
-async fn serve_link(inner: &Arc<DaemonInner>, peer: &str, op: RemoteOp) -> Result<OpsReply> {
+async fn serve_special(inner: &Arc<DaemonInner>, peer: &str, op: RemoteOp) -> Result<OpsReply> {
     if let Err(e) = op.validate() {
         let _ = inner.db.audit(peer, op.kind(), None, false, Some(&format!("{e:#}")));
         return Err(e);
@@ -770,7 +797,26 @@ async fn serve_link(inner: &Arc<DaemonInner>, peer: &str, op: RemoteOp) -> Resul
             let info = crate::links::revoke(inner, &id).await?;
             Ok(ok(Some(serde_json::to_string(&info)?), format!("Link {} widerrufen", info.id)))
         }
-        _ => unreachable!("serve_link nur für Link-Operationen"),
+        RemoteOp::OfficeOpen { share, path, write } => {
+            let shares = inner.db.list_shares()?;
+            let Some(sh) = shares.into_iter().find(|s| s.name == share) else {
+                api_bail!(NotFound, "Freigabe '{}' gibt es auf diesem Gerät nicht.", share);
+            };
+            let abs = resolve_in_share(Path::new(&sh.root), &path)?;
+            let name = abs.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+            // Lesen immer nötig; Bearbeiten zusätzlich files.write. Dazu geräteweit office.open.
+            authorize(&inner.db, &protected, &caller, Capability::FilesRead, Some(&abs), "office.open")?;
+            if write {
+                authorize(&inner.db, &protected, &caller, Capability::FilesWrite, Some(&abs), "office.open")?;
+            }
+            authorize(&inner.db, &protected, &caller, Capability::OfficeOpen, None, "office.open")?;
+            if !inner.remote_ops.try_take(peer, 1, limit) {
+                api_bail!(Rejected, "Zu viele Office-Anfragen in kurzer Zeit – bitte später erneut.");
+            }
+            let cfg = crate::office::open(inner, &share, &abs, &name, write)?;
+            Ok(ok(Some(serde_json::to_string(&cfg)?), format!("Office-Sitzung für '{name}'")))
+        }
+        _ => unreachable!("serve_special nur für Link-/Office-Operationen"),
     }
 }
 

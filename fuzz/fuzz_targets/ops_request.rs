@@ -92,5 +92,8 @@ fuzz_target!(|data: &[u8]| {
         RemoteOp::LinkRevoke { id } => {
             assert!(!id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric()), "ID {id:?}");
         }
+        RemoteOp::OfficeOpen { path, .. } => {
+            check_rel(path, false);
+        }
     }
 });

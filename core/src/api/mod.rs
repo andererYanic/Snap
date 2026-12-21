@@ -290,6 +290,22 @@ pub(crate) async fn handle_request(
                 .and_then(|json| parse_link(&json))
                 .map(Response::Link)
         }
+        Request::RemoteOfficeOpen { device, share, path, write } => {
+            let op = crate::remote_ops::RemoteOp::OfficeOpen { share, path, write };
+            crate::remote_ops::send_op(inner, &device, op, crate::remote_ops::REPLY_TIMEOUT)
+                .await
+                .and_then(|(_, reply)| remote_link_result(reply))
+                .and_then(|json| {
+                    serde_json::from_str::<serde_json::Value>(&json).map_err(|e| {
+                        crate::api::error::ApiError::new(
+                            error::ErrorCode::Internal,
+                            format!("Antwort des Geräts unlesbar: {e}"),
+                        )
+                        .into()
+                    })
+                })
+                .map(Response::Office)
+        }
         Request::UploadRuleList => inner.db.upload_rules().map(|rules| Response::UploadRules { rules }),
         Request::UploadRuleRemove { id } => match inner.db.remove_upload_rule(id) {
             Ok(true) => {
@@ -472,6 +488,7 @@ fn request_name(req: &Request) -> Option<&'static str> {
         Request::RemoteLinkCreate { .. } => "remote.link.create",
         Request::RemoteLinkList { .. } => "remote.link.list",
         Request::RemoteLinkRevoke { .. } => "remote.link.revoke",
+        Request::RemoteOfficeOpen { .. } => "remote.office.open",
     })
 }
 

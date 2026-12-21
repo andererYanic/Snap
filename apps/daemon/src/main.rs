@@ -1661,6 +1661,9 @@ fn print_response(res: Response) -> ExitCode {
                 println!("  {:04}-{:02}  {:>6}", m.year, m.month, m.count);
             }
         }
+        Response::Office(cfg) => {
+            println!("{cfg}");
+        }
         Response::Link(l) => {
             if l.state == "revoked" {
                 println!("🚫 Link {} widerrufen – die verschlüsselte Kopie wurde gelöscht.", short(&l.id, 8));
