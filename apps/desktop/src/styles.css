@@ -434,3 +434,49 @@ label { display: inline-flex; align-items: center; gap: 6px; margin-right: 18px;
 .toast { display: flex; align-items: center; gap: 14px; }
 .toastbtn { border: 0; background: none; color: var(--accent); font: inherit; font-weight: 700; cursor: pointer; padding: 4px 0; white-space: nowrap; }
 .offertext { white-space: pre-wrap; word-break: break-word; max-height: 160px; overflow: auto; }
+
+/* ================= Rechnungen ================= */
+.r-wrap { height: 100%; overflow: auto; background: #f3f4f6; }
+.r-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 14px; background: #1f2430; color: #fff; }
+.r-btn { font: inherit; font-size: 13px; border: 0; border-radius: 7px; padding: 8px 12px; background: #394052; color: #fff; cursor: pointer; }
+.r-btn:hover { background: #464e63; }
+.r-btn.primary { background: #2d6cdf; }
+.r-btn.ghost { background: #fafafa; color: #555; border: 1px dashed #bcbcbc; }
+.r-hint { font-size: 12px; color: #aeb6c6; margin-left: auto; }
+.r-sheet { background: #fff; width: 210mm; min-height: 297mm; margin: 16px auto; padding: 22mm 20mm 20mm; box-shadow: 0 2px 18px rgba(0,0,0,.14); font-size: 12px; line-height: 1.5; color: #1a1a1a; font-family: "Helvetica Neue", Arial, "Liberation Sans", system-ui, sans-serif; }
+.r-text, .r-in, .r-title { font: inherit; color: inherit; border: 0; background: transparent; outline: none; width: 100%; padding: 1px 2px; border-radius: 3px; }
+.r-text { resize: none; overflow: hidden; white-space: pre-wrap; display: block; }
+.r-in:hover, .r-text:hover { box-shadow: 0 0 0 1px #e3e3e3; }
+.r-in:focus, .r-text:focus { box-shadow: 0 0 0 2px #2d6cdf; background: #f7faff; }
+.r-profil { background: #fcfbf4; box-shadow: inset 0 0 0 1px #efe9cf; }
+.r-head { display: flex; justify-content: space-between; gap: 24px; }
+.r-to { max-width: 48%; }
+.r-from { max-width: 48%; margin-left: auto; text-align: right; }
+.r-meta { text-align: right; margin-top: 16px; }
+.r-meta .r-in { width: auto; display: inline-block; text-align: right; }
+.r-rn { font-weight: 700; }
+.r-title { font-size: 27px; font-weight: 600; margin: 26px 0 14px; line-height: 1.15; }
+.r-block { margin: 10px 0; }
+.r-items { width: 100%; border-collapse: collapse; margin: 16px 0 0; }
+.r-items th, .r-items td { padding: 7px 8px; vertical-align: top; }
+.r-items thead th { background: #ececec; text-align: left; font-weight: 600; }
+.r-items th.r-amt, .r-items td.r-amt { text-align: right; white-space: nowrap; }
+.r-items tbody td { border-bottom: 1px solid #d9d9d9; }
+.r-items td.r-pos, .r-items th.r-pos { width: 34px; color: #444; }
+.r-amt-in { text-align: right; }
+.r-del { width: 28px; }
+.r-x { border: 0; background: #f0f0f0; color: #c0392b; width: 20px; height: 20px; border-radius: 50%; cursor: pointer; }
+.r-total td { background: #ececec; font-weight: 700; }
+.r-addrow { margin-top: 8px; }
+.r-bank, .r-sign { margin: 8px 0; }
+
+@page { size: A4; margin: 16mm; }
+@media print {
+  body { visibility: hidden !important; }
+  .r-sheet, .r-sheet * { visibility: visible !important; }
+  .r-sheet { position: absolute; left: 0; top: 0; width: auto; min-height: 0; margin: 0; padding: 0; box-shadow: none; font-size: 11.5px; }
+  .no-print { display: none !important; }
+  .r-in:hover, .r-in:focus, .r-text:hover, .r-text:focus { box-shadow: none; background: transparent; }
+  .r-profil { background: transparent; box-shadow: none; }
+  .r-items thead th, .r-total td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

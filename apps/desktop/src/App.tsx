@@ -7,6 +7,7 @@ import Explorer from "./Explorer";
 import Photos from "./Photos";
 import { Backups, Devices, SettingsPage } from "./Pages";
 import { LinksPage, StoragePage } from "./Tools";
+import Invoices from "./Invoices";
 import { DropPage, OfferDialog } from "./Drop";
 import { drop, type IncomingOffer, api3, type Device } from "./api";
 import { startAlarm } from "./ring";
@@ -17,7 +18,7 @@ import { parseRemote, RemoteExplorer, remotePath } from "./Remote";
 /** Ein Tab: Ordner (mit Verlauf), Suche, Fotos oder Papierkorb. */
 export interface Tab {
   id: number;
-  kind: "folder" | "photos" | "trash" | "devices" | "backups" | "settings" | "links" | "storage" | "drop" | "vault" | "security" | "remote";
+  kind: "folder" | "photos" | "trash" | "devices" | "backups" | "settings" | "links" | "storage" | "drop" | "vault" | "security" | "remote" | "invoice";
   path: string;
   history: string[];
   index: number;
@@ -53,6 +54,7 @@ function tabTitle(tb: Tab, home: string): string {
   if (tb.kind === "backups") return t("Sicherungen");
   if (tb.kind === "settings") return t("Einstellungen");
   if (tb.kind === "links") return t("Freigabelinks");
+  if (tb.kind === "invoice") return t("Rechnungen");
   if (tb.kind === "vault") return t("Tresor");
   if (tb.kind === "security") return t("Sicherheit");
   if (tb.kind === "drop") return t("Snap Drop");
@@ -305,7 +307,7 @@ export default function App() {
               title={tb.kind === "folder" ? tb.path : undefined}
             >
               {(() => {
-                const I = { photos: Icon.photos, trash: Icon.bin, devices: Icon.devices, backups: Icon.backup, settings: Icon.settings, links: Icon.link, storage: Icon.chart, drop: Icon.nearby, vault: Icon.vault, security: Icon.shield, remote: Icon.devices, folder: Icon.home }[tb.kind];
+                const I = { photos: Icon.photos, trash: Icon.bin, devices: Icon.devices, backups: Icon.backup, settings: Icon.settings, links: Icon.link, invoice: Icon.documents, storage: Icon.chart, drop: Icon.nearby, vault: Icon.vault, security: Icon.shield, remote: Icon.devices, folder: Icon.home }[tb.kind];
                 return <I />;
               })()}
               <span className="label">{tabTitle(tb, home)}</span>
@@ -337,6 +339,8 @@ export default function App() {
             <SettingsPage notify={notify} />
           ) : tab?.kind === "links" ? (
             <LinksPage notify={notify} />
+          ) : tab?.kind === "invoice" ? (
+            <Invoices notify={notify} />
           ) : tab?.kind === "security" ? (
             <SecurityPage notify={notify} />
           ) : tab?.kind === "vault" ? (
@@ -481,6 +485,10 @@ function Sidebar({ places, devices, tab, onGo }: { places: Place[]; devices: Dev
       <button className={`navitem${is("links", "") ? " active" : ""}`} onClick={() => onGo("links", "links:")}>
         <Icon.link size={16} />
         <span>{t("Freigabelinks")}</span>
+      </button>
+      <button className={`navitem${is("invoice", "") ? " active" : ""}`} onClick={() => onGo("invoice", "invoice:")}>
+        <Icon.documents size={16} />
+        <span>{t("Rechnungen")}</span>
       </button>
       <button className={`navitem${is("drop", "") ? " active" : ""}`} onClick={() => onGo("drop", "drop:")}>
         <Icon.nearby size={16} />
