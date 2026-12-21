@@ -74,6 +74,8 @@ export default function RemoteBrowser({ device, theme, notify, onClose, onOpen, 
   // Öffentliche Freigabe-Links: Ziel-Datei zum Teilen bzw. Verwaltungsansicht.
   const [linkTarget, setLinkTarget] = useState<{ share: string; path: string; name: string } | null>(null);
   const [manageLinks, setManageLinks] = useState(false);
+  // Anlegen/Umbenennen auf dem anderen Gerät (Fern-Operationen Mkdir/Rename).
+  const [naming, setNaming] = useState<{ mode: 'mkdir' | 'rename'; path: string; value: string } | null>(null);
   const gen = useRef(0);
 
   const query = useCallback(
@@ -123,6 +125,83 @@ export default function RemoteBrowser({ device, theme, notify, onClose, onOpen, 
         }
       })
       .catch(() => {});
+  };
+
+  /** Liste neu laden (nach einer Änderung auf dem anderen Gerät). */
+  const reload = () => {
+    const g = ++gen.current;
+    setRows(null);
+    setError(null);
+    query(null)
+      .then((p) => {
+        if (g === gen.current) {
+          setRows(toRows(p));
+          setNext(p.next);
+        }
+      })
+      .catch((e) => g === gen.current && setError(String(e?.message ?? e)));
+  };
+
+  /** Rel-Pfad eines Eintrags im aktuellen Ordner (innerhalb der Freigabe trail[0]). */
+  const relOf = (name: string) => [...trail.slice(1), name].filter(Boolean).join('/');
+
+  /** Fern-Operation auf dem Gerät ausführen und danach neu laden. */
+  const runOp = async (op: object, done: string) => {
+    try {
+      await request({ RemoteOp: { device: device.node_id, op } });
+      notify(done);
+      // Die Änderung erscheint nach dem nächsten Abgleich; kurz warten, dann neu laden.
+      setTimeout(reload, 700);
+    } catch (e: any) {
+      if (e?.code === 'PermissionDenied') {
+        notify(
+          t('Dazu fehlt diesem Gerät das Recht. Auf „{name}" unter Einstellungen › Geräte „Dateien ändern" bzw. „Löschen" erlauben.', {
+            name: device.name,
+          }),
+        );
+      } else {
+        notify(String(e?.message ?? e));
+      }
+    }
+  };
+
+  const startMkdir = () => setNaming({ mode: 'mkdir', path: trail.slice(1).join('/'), value: '' });
+
+  const commitName = () => {
+    if (!naming) {
+      return;
+    }
+    const name = naming.value.trim();
+    const share = trail[0];
+    if (!name || !share) {
+      return;
+    }
+    const op =
+      naming.mode === 'mkdir'
+        ? { op: 'Mkdir', share, parent: naming.path, name }
+        : { op: 'Rename', share, path: naming.path, new_name: name };
+    const msg =
+      naming.mode === 'mkdir'
+        ? t('Ordner „{name}" wird auf {device} angelegt.', { name, device: device.name })
+        : t('Wird auf {device} umbenannt.', { device: device.name });
+    setNaming(null);
+    runOp(op, msg);
+  };
+
+  /** Lange drücken auf einen Ordner (nur innerhalb einer Freigabe): umbenennen, in den Papierkorb. */
+  const dirActions = (name: string) => {
+    const path = relOf(name);
+    const share = trail[0];
+    Alert.alert(name, undefined, [
+      { text: t('Umbenennen'), onPress: () => setNaming({ mode: 'rename', path, value: name }) },
+      {
+        text: t('In den Papierkorb'),
+        style: 'destructive',
+        onPress: () =>
+          runOp({ op: 'Trash', share, paths: [path] }, t('In den Papierkorb auf {device} verschoben.', { device: device.name })),
+      },
+      { text: t('Abbrechen'), style: 'cancel' },
+    ]);
   };
 
   const back = useCallback(() => {
@@ -227,13 +306,23 @@ export default function RemoteBrowser({ device, theme, notify, onClose, onOpen, 
 
   /** Lange drücken: herunterladen oder (für Dateien in einer Freigabe) als öffentlichen Link teilen. */
   const fileActions = (item: CatalogItem) => {
-    const opts: { text: string; style?: 'cancel'; onPress?: () => void }[] = [
+    const opts: { text: string; style?: 'cancel' | 'destructive'; onPress?: () => void }[] = [
       { text: t('Herunterladen'), onPress: () => download(item) },
     ];
     if (item.share && item.rel_path) {
       opts.push({
         text: t('Als Link teilen'),
         onPress: () => setLinkTarget({ share: item.share!, path: item.rel_path!, name: item.name }),
+      });
+      opts.push({ text: t('Umbenennen'), onPress: () => setNaming({ mode: 'rename', path: item.rel_path!, value: item.name }) });
+      opts.push({
+        text: t('In den Papierkorb'),
+        style: 'destructive',
+        onPress: () =>
+          runOp(
+            { op: 'Trash', share: item.share!, paths: [item.rel_path!] },
+            t('In den Papierkorb auf {device} verschoben.', { device: device.name }),
+          ),
       });
     }
     opts.push({ text: t('Abbrechen'), style: 'cancel' });
@@ -272,6 +361,11 @@ export default function RemoteBrowser({ device, theme, notify, onClose, onOpen, 
           <Text style={s.title} numberOfLines={1}>{title}</Text>
           <Text style={s.crumb} numberOfLines={1}>{crumb}</Text>
         </View>
+        {trail.length > 0 && (
+          <Pressable onPress={startMkdir} style={s.backBtn} accessibilityLabel={t('Neuer Ordner')} android_ripple={{ color: theme.accentSoft as string, borderless: true }}>
+            <Icon name="plus" color={theme.text2 as string} />
+          </Pressable>
+        )}
         <Pressable onPress={() => setManageLinks(true)} style={s.backBtn} accessibilityLabel={t('Geteilte Links')} android_ripple={{ color: theme.accentSoft as string, borderless: true }}>
           <Icon name="link" color={theme.text2 as string} />
         </Pressable>
@@ -295,7 +389,13 @@ export default function RemoteBrowser({ device, theme, notify, onClose, onOpen, 
           onEndReachedThreshold={0.5}
           renderItem={({ item: r }) =>
             r.kind === 'dir' ? (
-              <Tap theme={theme} onPress={() => enter(r.name)} style={s.row} label={r.name}>
+              <Tap
+                theme={theme}
+                onPress={() => enter(r.name)}
+                onLongPress={trail.length > 0 ? () => dirActions(r.name) : undefined}
+                style={s.row}
+                label={r.name}
+              >
                 <Glyph name={r.name} dir theme={theme} />
                 <Text style={[s.name, s.grow]} numberOfLines={1}>{r.name}</Text>
                 <Icon name="chevron" size={20} color={theme.text3 as string} />
@@ -345,6 +445,32 @@ export default function RemoteBrowser({ device, theme, notify, onClose, onOpen, 
                 accessibilityRole="button"
               >
                 <Text style={[s.modalBtnText, s.strong]}>{t('Entpacken')}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={!!naming} transparent animationType="fade" statusBarTranslucent onRequestClose={() => setNaming(null)}>
+        <View style={s.modalBg}>
+          <View style={s.modal}>
+            <Text style={s.title}>{naming?.mode === 'mkdir' ? t('Neuer Ordner') : t('Umbenennen')}</Text>
+            <TextInput
+              autoFocus
+              selectTextOnFocus
+              autoCorrect={false}
+              value={naming?.value}
+              onChangeText={(v) => setNaming((x) => (x ? { ...x, value: v } : x))}
+              onSubmitEditing={commitName}
+              style={s.input}
+              accessibilityLabel={naming?.mode === 'mkdir' ? t('Neuer Ordner') : t('Umbenennen')}
+            />
+            <View style={s.modalBtns}>
+              <Pressable onPress={() => setNaming(null)} style={s.modalBtn} accessibilityRole="button">
+                <Text style={s.modalBtnText}>{t('Abbrechen')}</Text>
+              </Pressable>
+              <Pressable onPress={commitName} disabled={!naming?.value.trim()} style={s.modalBtn} accessibilityRole="button">
+                <Text style={[s.modalBtnText, s.strong]}>{t('Speichern')}</Text>
               </Pressable>
             </View>
           </View>
