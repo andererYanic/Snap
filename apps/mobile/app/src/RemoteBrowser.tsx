@@ -15,6 +15,7 @@ import { isVideo } from './thumbs';
 import { Glyph, Tap, themed } from './ui';
 import { Icon } from './Icon';
 import ServerLinks from './ServerLinks';
+import OfficeEditor, { type OfficeSession } from './OfficeEditor';
 
 export interface RemoteDevice {
   node_id: string;
@@ -36,6 +37,7 @@ interface Page {
 type Row = { kind: 'dir'; name: string } | { kind: 'file'; item: CatalogItem };
 
 const ARCHIVE = /\.(zip|tar|tar\.gz|tgz)$/i;
+const OFFICE = /\.(docx?|odt|rtf|txt|xlsx?|ods|csv|pptx?|odp)$/i;
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
 /** Dateiname aus einem fremden Katalog als sicherer, einzelner Pfadteil. */
@@ -76,6 +78,8 @@ export default function RemoteBrowser({ device, theme, notify, onClose, onOpen, 
   const [manageLinks, setManageLinks] = useState(false);
   // Anlegen/Umbenennen auf dem anderen Gerät (Fern-Operationen Mkdir/Rename).
   const [naming, setNaming] = useState<{ mode: 'mkdir' | 'rename'; path: string; value: string } | null>(null);
+  // Offene OnlyOffice-Sitzung (Editor-WebView).
+  const [office, setOffice] = useState<{ session: OfficeSession; name: string } | null>(null);
   const gen = useRef(0);
 
   const query = useCallback(
@@ -304,11 +308,49 @@ export default function RemoteBrowser({ device, theme, notify, onClose, onOpen, 
     }
   };
 
-  /** Lange drücken: herunterladen oder (für Dateien in einer Freigabe) als öffentlichen Link teilen. */
+  /** Office-Datei in OnlyOffice öffnen: erst zum Bearbeiten, sonst (ohne Schreibrecht) nur ansehen. */
+  const openOffice = async (item: CatalogItem) => {
+    if (!item.share || !item.rel_path) {
+      return;
+    }
+    const share = item.share;
+    const path = item.rel_path;
+    const ask = (write: boolean) =>
+      request<OfficeSession>({ RemoteOfficeOpen: { device: device.node_id, share, path, write } });
+    setBusy(item.hash);
+    try {
+      let session: OfficeSession;
+      try {
+        session = await ask(true);
+      } catch (e: any) {
+        // Kein Schreibrecht? Dann nur ansehen.
+        if (e?.code === 'PermissionDenied') {
+          session = await ask(false);
+          notify(t('Nur Ansehen – dir fehlt das Recht zum Bearbeiten auf diesem Gerät.'));
+        } else {
+          throw e;
+        }
+      }
+      setOffice({ session, name: item.name });
+    } catch (e: any) {
+      if (e?.code === 'Unavailable') {
+        notify(t('OnlyOffice ist auf „{name}" nicht eingerichtet.', { name: device.name }));
+      } else {
+        notify(String(e?.message ?? e));
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  /** Lange drücken: öffnen/herunterladen oder (für Dateien in einer Freigabe) als Link teilen. */
   const fileActions = (item: CatalogItem) => {
     const opts: { text: string; style?: 'cancel' | 'destructive'; onPress?: () => void }[] = [
       { text: t('Herunterladen'), onPress: () => download(item) },
     ];
+    if (OFFICE.test(item.name) && item.share && item.rel_path) {
+      opts.push({ text: t('Mit OnlyOffice öffnen'), onPress: () => openOffice(item) });
+    }
     if (item.share && item.rel_path) {
       opts.push({
         text: t('Als Link teilen'),
@@ -488,6 +530,10 @@ export default function RemoteBrowser({ device, theme, notify, onClose, onOpen, 
             setManageLinks(false);
           }}
         />
+      )}
+
+      {office && (
+        <OfficeEditor session={office.session} name={office.name} theme={theme} notify={notify} onClose={() => setOffice(null)} />
       )}
     </Animated.View>
   );
