@@ -27,6 +27,7 @@ pub mod links;
 pub mod live;
 pub mod media;
 pub mod network;
+pub mod office;
 pub mod pairing;
 pub mod pdfsign;
 pub mod photos;

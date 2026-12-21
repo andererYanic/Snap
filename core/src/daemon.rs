@@ -68,6 +68,7 @@ pub struct DaemonInner {
     pub(crate) thumbs: crate::media::ThumbCache,
     /// Lokaler Streaming-Server (`None`, falls der Port nicht gebunden werden konnte).
     pub(crate) stream: Option<Arc<crate::stream::StreamServer>>,
+    pub(crate) office: Arc<crate::office::OfficeState>,
     /// Zur Laufzeit änderbare Grenzen.
     pub(crate) settings: Arc<crate::settings::Settings>,
     /// Zum Hochladen angebotene Inhalte (je genau ein Zielgerät).
@@ -295,6 +296,8 @@ impl Daemon {
                 (None, None)
             }
         };
+        let office = Arc::new(crate::office::OfficeState::from_env());
+        let office_listener = office.bind().await;
         let settings = Arc::new(crate::settings::Settings::load(db.clone(), &config)?);
         let thumbs = crate::media::ThumbCache::new(config.thumb_dir(), settings.thumb_cache_bytes());
         let drop = crate::drop::DropService::new(
@@ -338,6 +341,7 @@ impl Daemon {
             remote_ops: Default::default(),
             thumbs,
             stream: stream.clone(),
+            office,
             settings,
             offers,
             upload_notify: Arc::new(Notify::new()),
@@ -402,6 +406,9 @@ impl Daemon {
             (Some(s), Some(l)) => tokio::spawn(crate::stream::serve(s, l, Arc::downgrade(&inner))),
             _ => tokio::spawn(async {}),
         };
+        if let Some(l) = office_listener {
+            tokio::spawn(crate::office::serve(l, Arc::downgrade(&inner)));
+        }
         let stream_cache = tokio::spawn({
             let inner = inner.clone();
             async move {

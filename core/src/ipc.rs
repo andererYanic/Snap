@@ -576,6 +576,14 @@ pub enum Request {
         device: String,
         id: String,
     },
+    /// Eine Office-Datei auf einem gekoppelten Gerät mit OnlyOffice öffnen (Editor-Config zurück).
+    RemoteOfficeOpen {
+        device: String,
+        share: String,
+        path: String,
+        #[serde(default)]
+        write: bool,
+    },
     /// Speicheranalyse eines indexierten Ordners (Unterordner, Dateitypen, größte Dateien).
     SpaceUsage {
         path: PathBuf,
@@ -825,6 +833,8 @@ pub enum Response {
         items: Vec<crate::database::UploadRow>,
     },
     Link(crate::links::LinkInfo),
+    /// Editor-Config für OnlyOffice (onlyoffice_url, config, token).
+    Office(serde_json::Value),
     SpaceUsage(crate::analysis::SpaceUsage),
     BackupCreated(crate::backup::BackupCreated),
     Backups {

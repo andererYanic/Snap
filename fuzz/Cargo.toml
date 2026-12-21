@@ -82,6 +82,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "office_token"
+path = "fuzz_targets/office_token.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "media"
 path = "fuzz_targets/media.rs"
 test = false
