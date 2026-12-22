@@ -948,12 +948,7 @@ pub async fn remote_office_open(
     let name: String = path.rsplit(['/', '\\']).next().unwrap_or("").to_string();
     // Erst mit Schreibrecht versuchen; fehlt es, zur Ansicht zurückfallen.
     let cfg = match d
-        .request(Request::RemoteOfficeOpen {
-            device: device.clone(),
-            share: share.clone(),
-            path: path.clone(),
-            write,
-        })
+        .request(Request::RemoteOfficeOpen { device: device.clone(), share: share.clone(), path: path.clone(), write })
         .await
     {
         Ok(v) => v,
@@ -1000,28 +995,33 @@ fn open_browser(url: &str) -> UiResult<()> {
 
 /// Ordner auf einem gekoppelten Gerät anlegen (Fern-Operation, Recht `files.write` dort).
 #[tauri::command]
-pub async fn remote_mkdir(d: State<'_, Daemon>, device: String, share: String, parent: String, name: String) -> UiResult<Value> {
+pub async fn remote_mkdir(
+    d: State<'_, Daemon>,
+    device: String,
+    share: String,
+    parent: String,
+    name: String,
+) -> UiResult<Value> {
     if device.len() > 128 || share.len() > 255 || parent.len() > 4096 || name.is_empty() || name.len() > 255 {
         return Err(UiError::new("InvalidInput", "Ungültige Angabe."));
     }
-    d.request(Request::RemoteOp {
-        device,
-        op: space_core::remote_ops::RemoteOp::Mkdir { share, parent, name },
-    })
-    .await
+    d.request(Request::RemoteOp { device, op: space_core::remote_ops::RemoteOp::Mkdir { share, parent, name } }).await
 }
 
 /// Datei/Ordner auf einem gekoppelten Gerät umbenennen (Fern-Operation, Recht `files.write` dort).
 #[tauri::command]
-pub async fn remote_rename(d: State<'_, Daemon>, device: String, share: String, path: String, new_name: String) -> UiResult<Value> {
+pub async fn remote_rename(
+    d: State<'_, Daemon>,
+    device: String,
+    share: String,
+    path: String,
+    new_name: String,
+) -> UiResult<Value> {
     if device.len() > 128 || share.len() > 255 || path.len() > 4096 || new_name.is_empty() || new_name.len() > 255 {
         return Err(UiError::new("InvalidInput", "Ungültige Angabe."));
     }
-    d.request(Request::RemoteOp {
-        device,
-        op: space_core::remote_ops::RemoteOp::Rename { share, path, new_name },
-    })
-    .await
+    d.request(Request::RemoteOp { device, op: space_core::remote_ops::RemoteOp::Rename { share, path, new_name } })
+        .await
 }
 
 /// Datei/Ordner auf einem gekoppelten Gerät in den Papierkorb legen (Recht `files.delete` dort).
@@ -1030,11 +1030,8 @@ pub async fn remote_trash(d: State<'_, Daemon>, device: String, share: String, p
     if device.len() > 128 || share.len() > 255 || path.len() > 4096 || path.is_empty() {
         return Err(UiError::new("InvalidInput", "Ungültige Angabe."));
     }
-    d.request(Request::RemoteOp {
-        device,
-        op: space_core::remote_ops::RemoteOp::Trash { share, paths: vec![path] },
-    })
-    .await
+    d.request(Request::RemoteOp { device, op: space_core::remote_ops::RemoteOp::Trash { share, paths: vec![path] } })
+        .await
 }
 
 #[tauri::command]
