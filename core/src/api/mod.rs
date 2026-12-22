@@ -250,6 +250,9 @@ pub(crate) async fn handle_request(
                 .await
                 .map(|(path, files)| Response::Restored { path, files })
         }
+        Request::BackupFileVersions { path } => {
+            crate::backup::file_versions(inner, &path).await.map(|items| Response::FileVersions { items })
+        }
         Request::BackupCheck { id, sample } => crate::backup::check(inner, &id, sample as usize).await.map(|(s, c)| {
             Response::Success { message: format!("Sicherung in Ordnung: {s} Stände, {c} Stücke geprüft.") }
         }),
@@ -516,6 +519,7 @@ fn request_name(req: &Request) -> Option<&'static str> {
         Request::BackupSnapshots { .. } => "backup.snapshots",
         Request::BackupBrowse { .. } => "backup.browse",
         Request::BackupRestore { .. } => "backup.restore",
+        Request::BackupFileVersions { .. } => "backup.versions",
         Request::BackupCheck { .. } => "backup.check",
         Request::BackupRemove { .. } => "backup.remove",
         Request::RemoteThumbnail { .. } => "thumb.remote",

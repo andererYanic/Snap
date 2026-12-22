@@ -239,6 +239,14 @@ export interface BackupJob {
   running: boolean;
 }
 export interface Snapshot { id: string; time: number; host: string; files: number; bytes: number; new_bytes: number; sources: { path: string; tree: string }[] }
+
+export interface FileVersion {
+  job: string;
+  snapshot: string;
+  time: number;
+  size: number;
+  mtime: number;
+}
 export interface Setting { key: string; value: number; default: number; overridden: boolean; unit: string; min: number; max: number; help: string }
 
 export const api3 = {
@@ -264,6 +272,7 @@ export const api3 = {
   backupSnapshots: (id: string) => invoke<{ items: Snapshot[] }>("backup_snapshots", { id }),
   backupRestore: (id: string, snapshot: string, path: string, dest: string) =>
     invoke<{ path: string; files: number }>("backup_restore", { id, snapshot, path, dest }),
+  backupFileVersions: (path: string) => invoke<{ items: FileVersion[] }>("backup_file_versions", { path }),
   backupRemove: (id: string) => invoke<unknown>("backup_remove", { id }),
   settings: () => invoke<{ items: Setting[] }>("settings"),
   settingSet: (key: string, value: number | null) => invoke<unknown>("setting_set", { key, value }),

@@ -656,6 +656,12 @@ pub async fn backup_restore(
     d.request(Request::BackupRestore { id, snapshot, path: ui_path(&path)?, dest: ui_path(&dest)? }).await
 }
 
+/// Frühere Fassungen einer Datei aus allen Sicherungen (neueste zuerst).
+#[tauri::command]
+pub async fn backup_file_versions(d: State<'_, Daemon>, path: String) -> UiResult<Value> {
+    d.request(Request::BackupFileVersions { path: ui_path(&path)? }).await
+}
+
 #[tauri::command]
 pub async fn backup_remove(app: AppHandle, d: State<'_, Daemon>, id: String) -> UiResult<Value> {
     let text = tr("Diese Sicherung aus Snap entfernen? Die gesicherten Daten am Ziel bleiben erhalten und lassen sich mit Passwort oder Wiederherstellungsschlüssel wieder verbinden.", &[]);

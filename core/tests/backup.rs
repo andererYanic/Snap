@@ -108,6 +108,33 @@ async fn backup_versions_restore_and_new_device() {
         }
         other => panic!("{other:?}"),
     }
+    // Versionsverlauf: miete.pdf hat zwei Fassungen (neueste zuerst), notizen.txt blieb gleich → eine.
+    let versions = |path: std::path::PathBuf| Request::BackupFileVersions { path };
+    match a.request(versions(docs.join("Verträge/miete.pdf"))).await {
+        Response::FileVersions { items } => {
+            assert_eq!(items.len(), 2, "{items:?}");
+            assert_eq!(items[0].snapshot, s2.id);
+            assert_eq!(items[0].size, b"Version 2 (anders)".len() as u64);
+            assert_eq!(items[1].size, b"Version 1".len() as u64);
+            assert!(items.iter().all(|v| v.job == created.id));
+        }
+        other => panic!("{other:?}"),
+    }
+    match a.request(versions(docs.join("notizen.txt"))).await {
+        Response::FileVersions { items } => assert_eq!(items.len(), 1),
+        other => panic!("{other:?}"),
+    }
+    // Ordner, unbekannte Datei und Pfad außerhalb der Quellen: keine Fassungen
+    for p in [docs.join("Verträge"), docs.join("gibt-es-nicht.txt"), tmp.path().join("anderswo.txt")] {
+        match a.request(versions(p)).await {
+            Response::FileVersions { items } => assert!(items.is_empty()),
+            other => panic!("{other:?}"),
+        }
+    }
+    // Relative Pfade und „..“ werden abgelehnt
+    assert_eq!(code(&a.request(versions("Dokumente/notizen.txt".into())).await), Some(ErrorCode::InvalidInput));
+    assert_eq!(code(&a.request(versions(docs.join("../Dokumente/notizen.txt"))).await), Some(ErrorCode::InvalidInput));
+
     match a.request(Request::BackupBrowse { id: id.clone(), snapshot: s2.id.clone(), path: docs.clone() }).await {
         Response::BackupEntries { entries } => assert_eq!(entries.len(), 2),
         other => panic!("{other:?}"),
