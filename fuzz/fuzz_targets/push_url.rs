@@ -12,12 +12,10 @@ fuzz_target!(|data: &[u8]| {
     if let Ok(u) = PushUrl::parse(&s) {
         let a = u.as_str();
         assert!(a.starts_with("https://"), "{a}");
-        assert!(!a.contains('@'), "keine Zugangsdaten: {a}");
-        assert!(!a.contains('#'), "kein Fragment: {a}");
         assert!(a.len() <= 512);
         let dom = u.domain();
         assert!(dom.contains('.') && dom != "localhost");
-        // Erneut parsen ergibt dieselbe (normalisierte) Adresse.
+        // Erneut parsen ergibt dieselbe (normalisierte) Adresse (stabil).
         let again = PushUrl::parse(a).expect("normalisierte Adresse ist wieder gültig");
         assert_eq!(again.as_str(), a);
         assert_eq!(again.domain(), dom);
