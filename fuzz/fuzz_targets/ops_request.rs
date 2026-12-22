@@ -31,7 +31,11 @@ fuzz_target!(|data: &[u8]| {
     // Freigabe-gebundene Operationen haben immer eine gültige Freigabe; die Link-Verwaltung
     // (einrichten, auflisten, widerrufen) bezieht sich auf kein Freigabe und hat eine leere.
     match &req.op {
-        RemoteOp::LinkSetup { .. } | RemoteOp::LinkList {} | RemoteOp::LinkRevoke { .. } => {
+        RemoteOp::LinkSetup { .. }
+        | RemoteOp::LinkList {}
+        | RemoteOp::LinkRevoke { .. }
+        | RemoteOp::PushSet { .. }
+        | RemoteOp::PushClear {} => {
             assert!(share.is_empty());
         }
         _ => assert!(!share.is_empty() && !share.contains('/') && share != ".."),
@@ -95,5 +99,11 @@ fuzz_target!(|data: &[u8]| {
         RemoteOp::OfficeOpen { path, .. } => {
             check_rel(path, false);
         }
+        RemoteOp::PushSet { url, wake_key } => {
+            // Was die Prüfung besteht, ist eine gültige Push-Adresse und ein 64-stelliger Hex-Schlüssel.
+            assert!(space_core::push::PushUrl::parse(url).is_ok(), "Adresse {url:?}");
+            assert!(space_core::push::valid_wake_key(wake_key), "Schlüssel {wake_key:?}");
+        }
+        RemoteOp::PushClear {} => {}
     }
 });

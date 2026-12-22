@@ -227,6 +227,9 @@ pub fn required_capability(req: &Request) -> Capability {
         | Request::RemoteOfficeOpen { .. }
         // Lokale Editor-Seite (nur 127.0.0.1) für den Browser des eigenen Rechners: rein lokal.
         | Request::OfficeLocalPage { .. }
+        // Push-Adresse bei einem anderen Gerät hinterlegen/entfernen: nur lokal ausgelöst.
+        | Request::PushRegister { .. }
+        | Request::PushUnregister { .. }
         | Request::SpaceUsage { .. }
         | Request::Duplicates { .. }
         | Request::Timeline { .. }

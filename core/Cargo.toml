@@ -49,6 +49,7 @@ bytes = "1"
 # Freigabelinks: Krypto aus ring (bereits über rustls im Baum), HTTPS-Client für R2/S3.
 ring = "0.17"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream"] }
+url = "2"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 webpki-roots = "1"
 # Entpacken: nur reine Rust-Teile (Deflate über miniz_oxide, Deflate64, AES); kein C-Code für

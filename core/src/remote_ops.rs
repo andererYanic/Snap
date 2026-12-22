@@ -138,6 +138,17 @@ pub enum RemoteOp {
         #[serde(default)]
         write: bool,
     },
+    /// Dem Empfänger die eigene Push-Adresse (zum Wecken) samt gemeinsamem Weck-Schlüssel
+    /// hinterlegen. Läuft über den schon authentifizierten Ops-Kanal; der Empfänger speichert sie
+    /// unter der node_id des Aufrufers. Kein besonderes Recht nötig (nur Kopplung) – das Gerät
+    /// gibt damit nur sich selbst preis, wie es geweckt werden möchte.
+    PushSet {
+        url: String,
+        wake_key: String,
+    },
+    /// Die hinterlegte Push-Adresse wieder entfernen (leere Struct-Variante wegen
+    /// `deny_unknown_fields`).
+    PushClear {},
 }
 
 /// Längstes Archiv-Passwort.
@@ -200,7 +211,11 @@ impl RemoteOp {
             | RemoteOp::Extract { share, .. }
             | RemoteOp::Link { share, .. }
             | RemoteOp::OfficeOpen { share, .. } => share,
-            RemoteOp::LinkSetup { .. } | RemoteOp::LinkList {} | RemoteOp::LinkRevoke { .. } => "",
+            RemoteOp::LinkSetup { .. }
+            | RemoteOp::LinkList {}
+            | RemoteOp::LinkRevoke { .. }
+            | RemoteOp::PushSet { .. }
+            | RemoteOp::PushClear {} => "",
         }
     }
 
@@ -213,6 +228,8 @@ impl RemoteOp {
                 | RemoteOp::LinkList {}
                 | RemoteOp::LinkRevoke { .. }
                 | RemoteOp::OfficeOpen { .. }
+                | RemoteOp::PushSet { .. }
+                | RemoteOp::PushClear {}
         )
     }
 
@@ -231,6 +248,8 @@ impl RemoteOp {
             RemoteOp::LinkList {} => "link.list",
             RemoteOp::LinkRevoke { .. } => "link.revoke",
             RemoteOp::OfficeOpen { .. } => "office.open",
+            RemoteOp::PushSet { .. } => "push.set",
+            RemoteOp::PushClear {} => "push.clear",
         }
     }
 
@@ -265,6 +284,8 @@ impl RemoteOp {
             RemoteOp::OfficeOpen { share, path, write } => {
                 format!("'{share}/{path}' mit OnlyOffice {}", if *write { "bearbeiten" } else { "ansehen" })
             }
+            RemoteOp::PushSet { .. } => "Push-Adresse zum Wecken hinterlegen".to_string(),
+            RemoteOp::PushClear {} => "Push-Adresse zum Wecken entfernen".to_string(),
         }
     }
 
@@ -283,6 +304,15 @@ impl RemoteOp {
             }
             RemoteOp::LinkSetup { settings } => {
                 return settings.validate().map_err(|_| bad("Ungültige Freigabe-Einstellungen"));
+            }
+            RemoteOp::PushClear {} => return Ok(()),
+            RemoteOp::PushSet { url, wake_key } => {
+                crate::push::PushUrl::parse(url).map_err(|_| bad("Ungültige Push-Adresse"))?;
+                return if crate::push::valid_wake_key(wake_key) {
+                    Ok(())
+                } else {
+                    Err(bad("Ungültiger Weck-Schlüssel"))
+                };
             }
             _ => {}
         }
@@ -357,7 +387,11 @@ impl RemoteOp {
                 rel(path)
             }
             // Oben bereits mit `return` behandelt.
-            RemoteOp::LinkSetup { .. } | RemoteOp::LinkList {} | RemoteOp::LinkRevoke { .. } => unreachable!(),
+            RemoteOp::LinkSetup { .. }
+            | RemoteOp::LinkList {}
+            | RemoteOp::LinkRevoke { .. }
+            | RemoteOp::PushSet { .. }
+            | RemoteOp::PushClear {} => unreachable!(),
         }
     }
 }
@@ -497,13 +531,15 @@ fn prepare(inner: &DaemonInner, op: &RemoteOp) -> Result<Prepared> {
                 op: Action::Extract { archive: a, password: password.clone() },
             }
         }
-        // Link-/Office-Operationen werden vorher in serve_special abgezweigt und erreichen prepare nie.
+        // Link-/Office-/Push-Operationen werden vorher in serve_special abgezweigt und erreichen prepare nie.
         RemoteOp::Link { .. }
         | RemoteOp::LinkSetup { .. }
         | RemoteOp::LinkList {}
         | RemoteOp::LinkRevoke { .. }
-        | RemoteOp::OfficeOpen { .. } => {
-            unreachable!("Link-/Office-Operationen laufen über serve_special")
+        | RemoteOp::OfficeOpen { .. }
+        | RemoteOp::PushSet { .. }
+        | RemoteOp::PushClear {} => {
+            unreachable!("Link-/Office-/Push-Operationen laufen über serve_special")
         }
     })
 }
@@ -816,7 +852,24 @@ async fn serve_special(inner: &Arc<DaemonInner>, peer: &str, op: RemoteOp) -> Re
             let cfg = crate::office::open(inner, &share, &abs, &name, write)?;
             Ok(ok(Some(serde_json::to_string(&cfg)?), format!("Office-Sitzung für '{name}'")))
         }
-        _ => unreachable!("serve_special nur für Link-/Office-Operationen"),
+        // Das Gerät gibt uns seine eigene Push-Adresse zum Wecken. Kein Dateizugriff, kein
+        // besonderes Recht – nur Kopplung (in serve_inner geprüft); gespeichert unter seiner node_id.
+        RemoteOp::PushSet { url, wake_key } => {
+            if !inner.remote_ops.try_take(peer, 1, limit) {
+                api_bail!(Rejected, "Zu viele Anfragen in kurzer Zeit – bitte später erneut.");
+            }
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            inner.db.set_push_peer(peer, &url, &wake_key, now)?;
+            Ok(ok(None, "Push-Adresse zum Wecken hinterlegt.".to_string()))
+        }
+        RemoteOp::PushClear {} => {
+            inner.db.clear_push_peer(peer)?;
+            Ok(ok(None, "Push-Adresse zum Wecken entfernt.".to_string()))
+        }
+        _ => unreachable!("serve_special nur für Link-/Office-/Push-Operationen"),
     }
 }
 
@@ -858,6 +911,52 @@ pub(crate) async fn send(inner: &Arc<DaemonInner>, device: &str, op: RemoteOp) -
     }
 }
 
+/// Baut eine `snap/ops/1`-Verbindung zu einem Gerät auf. Ist es nicht gleich erreichbar und haben
+/// wir seine Push-Adresse (es hat sie uns über `PushSet` gegeben), wird es geweckt und dann länger
+/// gewartet. Ohne Push-Adresse bleibt es beim einen regulären Versuch.
+async fn connect_ops_waking(
+    inner: &Arc<DaemonInner>,
+    dev: &crate::database::DeviceInfo,
+    id: iroh::EndpointId,
+    hints: &[String],
+) -> Result<Connection> {
+    let full = Duration::from_secs(inner.config.connect_timeout_secs);
+    let connect = || inner.ledger.endpoint.connect(endpoint_addr(id, hints), OPS_ALPN);
+    // Erst kurz versuchen (schneller Normalfall).
+    let probe = full.min(Duration::from_secs(4));
+    if let Ok(Ok(conn)) = tokio::time::timeout(probe, connect()).await {
+        return Ok(conn);
+    }
+    // Nicht sofort erreichbar: wenn eine Push-Adresse hinterlegt ist, wecken und länger warten.
+    if let Ok(Some((url, wake_key))) = inner.db.push_peer(&dev.node_id) {
+        wake_peer(inner, &dev.node_id, &url, &wake_key).await;
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while Instant::now() < deadline {
+            if let Ok(Ok(conn)) = tokio::time::timeout(Duration::from_secs(5), connect()).await {
+                return Ok(conn);
+            }
+        }
+    }
+    // Letzter regulärer Versuch – für eine aussagekräftige Fehlermeldung.
+    tokio::time::timeout(full, connect())
+        .await
+        .map_err(|_| ApiError::new(ErrorCode::Unavailable, format!("'{}' ist nicht erreichbar.", dev.name)))?
+        .map_err(|e| ApiError::new(ErrorCode::Unavailable, format!("'{}' ist nicht erreichbar: {e}", dev.name)).into())
+}
+
+/// Schickt eine Weck-Nachricht an die Push-Adresse eines Geräts (bestmöglich). Antwortet der
+/// Dienst mit „gibt es nicht mehr“ (404/410), wird die Adresse vergessen.
+async fn wake_peer(inner: &Arc<DaemonInner>, node_id: &str, url: &str, wake_key_hex: &str) {
+    let Ok(parsed) = crate::push::PushUrl::parse(url) else { return };
+    let Ok(key) = data_encoding::HEXLOWER.decode(wake_key_hex.as_bytes()) else { return };
+    let now =
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let tag = crate::push::wake_tag(&key, crate::push::epoch(now));
+    if let Ok(crate::push::Sent::Gone) = crate::push::send(&parsed, &tag).await {
+        let _ = inner.db.clear_push_peer(node_id);
+    }
+}
+
 /// Sendet eine Fernoperation und liefert (Gerätename, Antwort).
 pub(crate) async fn send_op(
     inner: &Arc<DaemonInner>,
@@ -874,11 +973,7 @@ pub(crate) async fn send_op(
     };
     let id: iroh::EndpointId = dev.node_id.parse().context("Ungültige Node-ID")?;
     let hints = inner.db.addr_hints(&dev.node_id).unwrap_or_default();
-    let timeout = Duration::from_secs(inner.config.connect_timeout_secs);
-    let conn = tokio::time::timeout(timeout, inner.ledger.endpoint.connect(endpoint_addr(id, &hints), OPS_ALPN))
-        .await
-        .map_err(|_| ApiError::new(ErrorCode::Unavailable, format!("'{}' ist nicht erreichbar.", dev.name)))?
-        .map_err(|e| ApiError::new(ErrorCode::Unavailable, format!("'{}' ist nicht erreichbar: {e}", dev.name)))?;
+    let conn = connect_ops_waking(inner, &dev, id, &hints).await?;
     let result = async {
         let (mut s, mut r) = conn.open_bi().await?;
         write_frame_max(&mut s, &OpsRequest { v: PROTOCOL_VERSION, op }, MAX_FRAME).await?;
