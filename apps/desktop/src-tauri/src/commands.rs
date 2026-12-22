@@ -931,6 +931,109 @@ pub async fn remote_open(app: AppHandle, d: State<'_, Daemon>, hash: String, nam
     Ok(res)
 }
 
+/// Eine Office-Datei eines gekoppelten Geräts mit OnlyOffice im Standard-Browser öffnen.
+/// Der Editor läuft außerhalb der App (eigener Ursprung auf `127.0.0.1`); die strenge CSP des
+/// Hauptfensters bleibt unberührt. Fehlt das Schreibrecht, wird automatisch nur angezeigt.
+#[tauri::command]
+pub async fn remote_office_open(
+    d: State<'_, Daemon>,
+    device: String,
+    share: String,
+    path: String,
+    write: bool,
+) -> UiResult<Value> {
+    if device.len() > 128 || path.len() > 4096 || share.len() > 255 {
+        return Err(UiError::new("InvalidInput", "Ungültige Angabe."));
+    }
+    let name: String = path.rsplit(['/', '\\']).next().unwrap_or("").to_string();
+    // Erst mit Schreibrecht versuchen; fehlt es, zur Ansicht zurückfallen.
+    let cfg = match d
+        .request(Request::RemoteOfficeOpen { device: device.clone(), share: share.clone(), path: path.clone(), write })
+        .await
+    {
+        Ok(v) => v,
+        Err(e) if write && e.code == "PermissionDenied" => {
+            d.request(Request::RemoteOfficeOpen { device, share, path, write: false }).await?
+        }
+        Err(e) => return Err(e),
+    };
+    let onlyoffice_url = cfg
+        .get("onlyoffice_url")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| UiError::new("Internal", "Antwort ohne OnlyOffice-Adresse."))?
+        .to_string();
+    let token = cfg
+        .get("token")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| UiError::new("Internal", "Antwort ohne Token."))?
+        .to_string();
+    let config = cfg.get("config").cloned().unwrap_or(Value::Null);
+    let page = d.request(Request::OfficeLocalPage { onlyoffice_url, config, token, name }).await?;
+    let url = page
+        .get("url")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| UiError::new("Internal", "Keine lokale Adresse."))?
+        .to_string();
+    open_browser(&url)?;
+    Ok(serde_json::json!({ "opened": true }))
+}
+
+/// Öffnet eine lokale Loopback-Adresse im Standard-Browser (ausschließlich `http://127.0.0.1:`).
+fn open_browser(url: &str) -> UiResult<()> {
+    if !url.starts_with("http://127.0.0.1:") {
+        return Err(UiError::new("Internal", "Nur lokale Adressen."));
+    }
+    std::process::Command::new("xdg-open")
+        .arg(url)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| UiError::new("Internal", format!("Browser öffnen nicht möglich: {e}")))?;
+    Ok(())
+}
+
+/// Ordner auf einem gekoppelten Gerät anlegen (Fern-Operation, Recht `files.write` dort).
+#[tauri::command]
+pub async fn remote_mkdir(
+    d: State<'_, Daemon>,
+    device: String,
+    share: String,
+    parent: String,
+    name: String,
+) -> UiResult<Value> {
+    if device.len() > 128 || share.len() > 255 || parent.len() > 4096 || name.is_empty() || name.len() > 255 {
+        return Err(UiError::new("InvalidInput", "Ungültige Angabe."));
+    }
+    d.request(Request::RemoteOp { device, op: space_core::remote_ops::RemoteOp::Mkdir { share, parent, name } }).await
+}
+
+/// Datei/Ordner auf einem gekoppelten Gerät umbenennen (Fern-Operation, Recht `files.write` dort).
+#[tauri::command]
+pub async fn remote_rename(
+    d: State<'_, Daemon>,
+    device: String,
+    share: String,
+    path: String,
+    new_name: String,
+) -> UiResult<Value> {
+    if device.len() > 128 || share.len() > 255 || path.len() > 4096 || new_name.is_empty() || new_name.len() > 255 {
+        return Err(UiError::new("InvalidInput", "Ungültige Angabe."));
+    }
+    d.request(Request::RemoteOp { device, op: space_core::remote_ops::RemoteOp::Rename { share, path, new_name } })
+        .await
+}
+
+/// Datei/Ordner auf einem gekoppelten Gerät in den Papierkorb legen (Recht `files.delete` dort).
+#[tauri::command]
+pub async fn remote_trash(d: State<'_, Daemon>, device: String, share: String, path: String) -> UiResult<Value> {
+    if device.len() > 128 || share.len() > 255 || path.len() > 4096 || path.is_empty() {
+        return Err(UiError::new("InvalidInput", "Ungültige Angabe."));
+    }
+    d.request(Request::RemoteOp { device, op: space_core::remote_ops::RemoteOp::Trash { share, paths: vec![path] } })
+        .await
+}
+
 #[tauri::command]
 pub async fn clipboard_send(d: State<'_, Daemon>, device: String, text: String) -> UiResult<Value> {
     if text.len() > 64 * 1024 {

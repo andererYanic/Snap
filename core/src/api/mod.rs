@@ -306,6 +306,29 @@ pub(crate) async fn handle_request(
                 })
                 .map(Response::Office)
         }
+        Request::OfficeLocalPage { onlyoffice_url, config, token, name } => {
+            // Eingaben über IPC als feindlich behandeln, auch wenn sie vom eigenen Desktop kommen.
+            if !crate::stream::safe_office_url(&onlyoffice_url) {
+                Ok(Response::error(error::ErrorCode::InvalidInput, "Ungültige OnlyOffice-Adresse."))
+            } else if token.len() > 8192 || name.len() > 1024 {
+                Ok(Response::error(error::ErrorCode::InvalidInput, "Ungültige Angabe."))
+            } else if serde_json::to_string(&config).map(|s| s.len()).unwrap_or(usize::MAX) > 128 * 1024 {
+                Ok(Response::error(error::ErrorCode::InvalidInput, "Editor-Konfiguration zu groß."))
+            } else if let Some(stream) = inner.stream.as_ref() {
+                let clean: String = name
+                    .rsplit(['/', '\\'])
+                    .next()
+                    .unwrap_or("")
+                    .chars()
+                    .filter(|c| !c.is_control())
+                    .take(200)
+                    .collect();
+                let url = stream.issue_office(&onlyoffice_url, config, &token, clean.trim());
+                Ok(Response::Office(serde_json::json!({ "url": url })))
+            } else {
+                Ok(Response::error(error::ErrorCode::Unavailable, "Lokaler Server nicht verfügbar."))
+            }
+        }
         Request::PushRegister { device, url, wake_key } => {
             let op = crate::remote_ops::RemoteOp::PushSet { url, wake_key };
             crate::remote_ops::send_op(inner, &device, op, crate::remote_ops::REPLY_TIMEOUT)
@@ -501,6 +524,7 @@ fn request_name(req: &Request) -> Option<&'static str> {
         Request::RemoteLinkList { .. } => "remote.link.list",
         Request::RemoteLinkRevoke { .. } => "remote.link.revoke",
         Request::RemoteOfficeOpen { .. } => "remote.office.open",
+        Request::OfficeLocalPage { .. } => "office.local_page",
         Request::PushRegister { .. } => "push.register",
         Request::PushUnregister { .. } => "push.unregister",
     })

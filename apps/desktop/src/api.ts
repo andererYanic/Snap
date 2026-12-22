@@ -122,6 +122,19 @@ export const api = {
     invoke<RemoteDirPage>("remote_dir", { device, share, dir, after }),
   /** Datei eines gekoppelten Geräts laden und öffnen; `job_id`, wenn das Gerät gerade fehlt. */
   remoteOpen: (hash: string, name: string) => invoke<{ path?: string; job_id?: number }>("remote_open", { hash, name }),
+
+  /** Office-Datei eines Geräts mit OnlyOffice im Standard-Browser öffnen (Editor läuft außerhalb der App). */
+  remoteOffice: (device: string, share: string, path: string, write: boolean) =>
+    invoke<{ opened: boolean }>("remote_office_open", { device, share, path, write }),
+  /** Ordner auf einem Gerät anlegen. */
+  remoteMkdir: (device: string, share: string, parent: string, name: string) =>
+    invoke<unknown>("remote_mkdir", { device, share, parent, name }),
+  /** Datei/Ordner auf einem Gerät umbenennen. */
+  remoteRename: (device: string, share: string, path: string, newName: string) =>
+    invoke<unknown>("remote_rename", { device, share, path, newName }),
+  /** Datei/Ordner auf einem Gerät in den Papierkorb legen. */
+  remoteTrash: (device: string, share: string, path: string) =>
+    invoke<unknown>("remote_trash", { device, share, path }),
   streamUrl: (path: string) => invoke<{ url: string }>("stream_url", { path }),
   timeline: (path: string | null, before: string | null) =>
     invoke<TimelinePage>("timeline", { path, before }),

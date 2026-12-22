@@ -125,10 +125,25 @@ pub fn mime_for(name: &str) -> &'static str {
     }
 }
 
+/// Eine ausgegebene OnlyOffice-Editor-Seite (Browser-Variante des Desktops).
+#[derive(Debug, Clone)]
+struct OfficeEntry {
+    /// Öffentliche OnlyOffice-Adresse (lädt `api.js`, spricht per WebSocket mit dem Dienst).
+    onlyoffice_url: String,
+    /// Fertige Editor-Config (von `RemoteOfficeOpen` des Zielgeräts geliefert).
+    config: serde_json::Value,
+    /// JWT über die Config.
+    token: String,
+    /// Titel der Datei (nur Anzeige).
+    name: String,
+    last_used: Instant,
+}
+
 /// Lokaler Streaming-Server.
 pub struct StreamServer {
     addr: SocketAddr,
     entries: Mutex<HashMap<String, Entry>>,
+    office: Mutex<HashMap<String, OfficeEntry>>,
 }
 
 impl StreamServer {
@@ -136,7 +151,7 @@ impl StreamServer {
     pub async fn bind(port: u16) -> Result<(Arc<Self>, tokio::net::TcpListener)> {
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
         let addr = listener.local_addr()?;
-        Ok((Arc::new(Self { addr, entries: Mutex::new(HashMap::new()) }), listener))
+        Ok((Arc::new(Self { addr, entries: Mutex::new(HashMap::new()), office: Mutex::new(HashMap::new()) }), listener))
     }
 
     pub fn port(&self) -> u16 {
@@ -179,6 +194,44 @@ impl StreamServer {
         e.last_used = Instant::now();
         Some(e.clone())
     }
+
+    /// Stellt eine OnlyOffice-Editor-Seite lokal bereit und gibt ihre `127.0.0.1`-Adresse zurück.
+    /// Nur der eigene Browser des Rechners erreicht sie; die Seite lädt das Editor-Skript von der
+    /// bereits geprüften OnlyOffice-Adresse und bekommt eine darauf eng begrenzte CSP.
+    pub fn issue_office(&self, onlyoffice_url: &str, config: serde_json::Value, token: &str, name: &str) -> String {
+        let mut raw = [0u8; 32];
+        getrandom::fill(&mut raw).expect("Zufallszahlen des Betriebssystems");
+        let page = data_encoding::HEXLOWER.encode(&raw);
+        let mut map = self.office.lock().unwrap_or_else(|e| e.into_inner());
+        map.retain(|_, e| e.last_used.elapsed() < TOKEN_TTL);
+        if map.len() >= MAX_TOKENS {
+            if let Some(oldest) = map.iter().min_by_key(|(_, e)| e.last_used).map(|(k, _)| k.clone()) {
+                map.remove(&oldest);
+            }
+        }
+        map.insert(
+            page.clone(),
+            OfficeEntry {
+                onlyoffice_url: onlyoffice_url.trim_end_matches('/').to_string(),
+                config,
+                token: token.to_string(),
+                name: name.to_string(),
+                last_used: Instant::now(),
+            },
+        );
+        format!("http://127.0.0.1:{}/office/{page}", self.port())
+    }
+
+    fn lookup_office(&self, token: &str) -> Option<OfficeEntry> {
+        let mut map = self.office.lock().unwrap_or_else(|e| e.into_inner());
+        let e = map.get_mut(token)?;
+        if e.last_used.elapsed() >= TOKEN_TTL {
+            map.remove(token);
+            return None;
+        }
+        e.last_used = Instant::now();
+        Some(e.clone())
+    }
 }
 
 type Body = BoxBody<Bytes, std::io::Error>;
@@ -193,6 +246,120 @@ fn plain(status: StatusCode, msg: &'static str) -> Response<Body> {
 /// Prüft den Host-Kopf gegen DNS-Rebinding.
 pub fn host_ok(host: Option<&str>, port: u16) -> bool {
     matches!(host, Some(h) if h == format!("127.0.0.1:{port}") || h == format!("localhost:{port}"))
+}
+
+/// Prüft eine OnlyOffice-Adresse (Eingabe über IPC): nur `http`/`https`, begrenzte Länge und nur
+/// Zeichen, die sich gefahrlos in ein `src="…"`-Attribut und eine CSP einsetzen lassen (kein `"`,
+/// kein `<`, kein Leerraum). So kann die Adresse das eingebettete Skript nicht verlassen.
+pub fn safe_office_url(url: &str) -> bool {
+    let rest = match url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")) {
+        Some(r) => r,
+        None => return false,
+    };
+    if url.len() > 2000 || rest.is_empty() {
+        return false;
+    }
+    url.bytes().all(|b| b.is_ascii_graphic() && !matches!(b, b'"' | b'\'' | b'<' | b'>' | b'\\' | b'`'))
+}
+
+/// Ursprung (`schema://host[:port]`) einer bereits mit [`safe_office_url`] geprüften Adresse.
+pub fn http_origin(url: &str) -> Option<String> {
+    let (scheme, rest) = match url.strip_prefix("https://") {
+        Some(r) => ("https", r),
+        None => ("http", url.strip_prefix("http://")?),
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if authority.is_empty() || authority.contains('@') {
+        return None;
+    }
+    if !authority.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b':')) {
+        return None;
+    }
+    Some(format!("{scheme}://{authority}"))
+}
+
+/// CSP für die Editor-Seite: erlaubt ausschließlich die OnlyOffice-Adresse (Skript, Verbindungen,
+/// Bilder …), sonst nichts. Das eigene eingebettete Skript braucht `'unsafe-inline'`.
+fn office_csp(origin: &str) -> String {
+    let ws = origin.replacen("https://", "wss://", 1).replacen("http://", "ws://", 1);
+    format!(
+        "default-src 'none'; script-src {o} 'unsafe-inline' 'unsafe-eval'; style-src {o} 'unsafe-inline'; \
+         img-src {o} data: blob:; font-src {o} data:; connect-src {o} {ws}; frame-src {o}; child-src {o}; \
+         media-src {o} blob:; worker-src {o} blob:; base-uri 'none'; form-action {o}",
+        o = origin
+    )
+}
+
+/// Setzt `<`/`>`/`&`/`"` in einem Attributwert außer Gefecht.
+fn attr_escape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '&' => out.push_str("&amp;"),
+            '"' => out.push_str("&quot;"),
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// JSON für die Einbettung in ein `<script>`: `<` wird escaped, damit `</script>` nicht herausbricht.
+fn json_for_script(v: &serde_json::Value) -> String {
+    serde_json::to_string(v).unwrap_or_else(|_| "null".into()).replace('<', "\\u003c")
+}
+
+/// Baut die OnlyOffice-Editor-Seite für die Browser-Variante.
+fn office_page_html(entry: &OfficeEntry) -> String {
+    let base = attr_escape(entry.onlyoffice_url.trim_end_matches('/'));
+    let title = attr_escape(&entry.name);
+    let config = json_for_script(&entry.config);
+    let token = json_for_script(&serde_json::Value::String(entry.token.clone()));
+    format!(
+        "<!DOCTYPE html>\n<html lang=\"de\">\n<head>\n<meta charset=\"utf-8\">\n\
+         <title>{title}</title>\n\
+         <style>html,body,#editor{{margin:0;padding:0;width:100%;height:100%;overflow:hidden}}</style>\n\
+         <script src=\"{base}/web-apps/apps/api/documents/api.js\"></script>\n\
+         </head>\n<body>\n<div id=\"editor\"></div>\n<script>\n\
+         (function(){{try{{\n\
+         var config={config};\n\
+         config.token={token};\n\
+         config.type=\"desktop\";\n\
+         config.width=\"100%\";config.height=\"100%\";\n\
+         new DocsAPI.DocEditor(\"editor\",config);\n\
+         }}catch(e){{document.body.innerHTML=\"<p style='font-family:sans-serif;padding:16px'>\"+String(e)+\"</p>\";}}\n\
+         }})();\n</script>\n</body>\n</html>\n"
+    )
+}
+
+/// Antwort auf `GET /office/<token>`: die Editor-Seite für ein gültiges Token, sonst 404.
+fn office_response(server: &StreamServer, token: &str, head: bool) -> Response<Body> {
+    if token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return plain(StatusCode::NOT_FOUND, "Nicht gefunden.\n");
+    }
+    let Some(entry) = server.lookup_office(token) else {
+        return plain(StatusCode::NOT_FOUND, "Nicht gefunden.\n");
+    };
+    let Some(origin) = http_origin(&entry.onlyoffice_url) else {
+        return plain(StatusCode::BAD_GATEWAY, "Ungültige OnlyOffice-Adresse.\n");
+    };
+    let csp = office_csp(&origin);
+    let body: Body = if head {
+        Empty::new().map_err(|e| match e {}).boxed()
+    } else {
+        Full::new(Bytes::from(office_page_html(&entry))).map_err(|e| match e {}).boxed()
+    };
+    let mut resp = Response::new(body);
+    let h = resp.headers_mut();
+    h.insert("content-type", "text/html; charset=utf-8".parse().unwrap());
+    if let Ok(v) = csp.parse() {
+        h.insert("content-security-policy", v);
+    }
+    h.insert("x-content-type-options", "nosniff".parse().unwrap());
+    h.insert("cache-control", "no-store".parse().unwrap());
+    h.insert("referrer-policy", "no-referrer".parse().unwrap());
+    resp
 }
 
 /// Startet die Annahmeschleife.
@@ -232,6 +399,10 @@ async fn handle(
         return plain(StatusCode::FORBIDDEN, "Ungültiger Host.\n");
     }
     let path = req.uri().path();
+    // OnlyOffice-Editor-Seite (eigene Route, kein Blob; braucht keine Gerätedaten).
+    if let Some(tok) = path.strip_prefix("/office/") {
+        return office_response(&server, tok, req.method() == Method::HEAD);
+    }
     let token = path.strip_prefix("/s/").and_then(|r| r.split('/').next()).unwrap_or("");
     if token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
         return plain(StatusCode::NOT_FOUND, "Nicht gefunden.\n");
@@ -434,5 +605,89 @@ mod tests {
     fn mime_types() {
         assert_eq!(mime_for("Film.MKV"), "video/x-matroska");
         assert_eq!(mime_for("x"), "application/octet-stream");
+    }
+
+    #[test]
+    fn office_url_validation() {
+        assert!(safe_office_url("https://office.example.com"));
+        assert!(safe_office_url("http://127.0.0.1:8080/oo"));
+        for bad in [
+            "ftp://x",
+            "https://a b",
+            "https://a\"b",
+            "https://a<b",
+            "javascript:alert(1)",
+            "https://a'b",
+            "https://a\\b",
+            "https://",
+            "",
+        ] {
+            assert!(!safe_office_url(bad), "{bad}");
+        }
+        // Zu lang.
+        assert!(!safe_office_url(&format!("https://{}", "a".repeat(3000))));
+    }
+
+    #[test]
+    fn origin_extraction() {
+        assert_eq!(http_origin("https://o.example.com/web-apps/x").as_deref(), Some("https://o.example.com"));
+        assert_eq!(http_origin("http://127.0.0.1:8080/p").as_deref(), Some("http://127.0.0.1:8080"));
+        // Benutzerinfo (@) und fremde Schemata werden abgelehnt.
+        assert_eq!(http_origin("https://user@evil/"), None);
+        assert_eq!(http_origin("ftp://x"), None);
+    }
+
+    #[test]
+    fn csp_allows_only_onlyoffice() {
+        let csp = office_csp("https://o.example.com");
+        assert!(csp.contains("default-src 'none'"));
+        assert!(csp.contains("script-src https://o.example.com"));
+        assert!(csp.contains("connect-src https://o.example.com wss://o.example.com"));
+        // Keine Platzhalter-Quelle „*“.
+        assert!(!csp.contains(" *"));
+    }
+
+    #[test]
+    fn office_page_escapes_and_embeds() {
+        let entry = OfficeEntry {
+            onlyoffice_url: "https://o.example.com".into(),
+            config: serde_json::json!({ "t": "a</script>b" }),
+            token: "J.<x>".into(),
+            name: "x</script>.docx".into(),
+            last_used: Instant::now(),
+        };
+        let html = office_page_html(&entry);
+        assert!(html.contains("https://o.example.com/web-apps/apps/api/documents/api.js"));
+        // `<` in der Config wird escaped – das eingebettete Skript lässt sich nicht verlassen.
+        assert!(!html.contains("a</script>b"));
+        assert!(html.contains("a\\u003c/script>b"));
+        // Der Titel (Attribut/Text) wird HTML-escaped.
+        assert!(!html.contains("x</script>.docx"));
+        assert!(html.contains("x&lt;/script&gt;.docx"));
+    }
+
+    #[tokio::test]
+    async fn office_page_only_for_known_token() {
+        let (server, _l) = StreamServer::bind(0).await.unwrap();
+        let url = server.issue_office(
+            "https://office.example.com/",
+            serde_json::json!({ "document": { "title": "a" } }),
+            "JWT",
+            "Bericht.docx",
+        );
+        assert!(url.starts_with("http://127.0.0.1:"));
+        let token = url.rsplit('/').next().unwrap().to_string();
+        assert_eq!(token.len(), 64);
+
+        // Bekanntes Token: 200, HTML, CSP nur auf die OnlyOffice-Adresse.
+        let ok = office_response(&server, &token, false);
+        assert_eq!(ok.status(), StatusCode::OK);
+        assert_eq!(ok.headers().get("content-type").unwrap(), "text/html; charset=utf-8");
+        let csp = ok.headers().get("content-security-policy").unwrap().to_str().unwrap();
+        assert!(csp.contains("script-src https://office.example.com"));
+
+        // Falsch geformtes und unbekanntes Token: 404.
+        assert_eq!(office_response(&server, "deadbeef", false).status(), StatusCode::NOT_FOUND);
+        assert_eq!(office_response(&server, &"0".repeat(64), false).status(), StatusCode::NOT_FOUND);
     }
 }

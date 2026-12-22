@@ -73,3 +73,16 @@ secrets:
 ```
 
 Beide Container müssen dasselbe Docker-Netz teilen. Port `11205` nie veröffentlichen.
+
+## Clients: wie der Editor angezeigt wird
+
+- **Handy (Android):** Die App zeigt den OnlyOffice-Editor in einer eingebetteten WebView
+  (`react-native-webview`), die `api.js` von der öffentlichen OnlyOffice-Adresse lädt.
+- **Desktop (Linux):** Snap öffnet den Editor **im Standard-Browser**. Dazu stellt der lokale
+  Dienst die Editor-Seite kurzlebig unter `http://127.0.0.1:<Port>/office/<Token>` bereit (nur
+  Loopback, Host-Prüfung gegen DNS-Rebinding, Token verfällt). Die Seite bekommt eine
+  Content-Security-Policy, die **ausschließlich die konfigurierte OnlyOffice-Adresse** erlaubt. So
+  läuft das Editor-Skript außerhalb der App; die strenge CSP des Snap-Fensters bleibt unberührt.
+
+In beiden Fällen reicht Snap nur die JWT-signierte Config durch; die Datei lädt und speichert der
+OnlyOffice-Container über die internen Adressen (`host_url`/`internal_url`).

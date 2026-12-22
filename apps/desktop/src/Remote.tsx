@@ -1,7 +1,11 @@
-// Dateien eines gekoppelten Geräts (Seitenleiste „Geräte“): Ordner aus dessen Katalog, Öffnen lädt
-// die Datei in den eigenen Cache (der Dienst prüft die Prüfsumme) und öffnet sie lokal.
+// Dateien eines gekoppelten Geräts („Geräte“ in der Seitenleiste): Ordner aus dessen Katalog.
+// Öffnen lädt die Datei in den eigenen Cache (der Dienst prüft die Prüfsumme) und öffnet sie lokal;
+// Office-Dateien öffnet OnlyOffice im Standard-Browser. Anlegen/Umbenennen/Papierkorb laufen als
+// Fern-Operationen auf dem anderen Gerät (dort rechtegeprüft).
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { api, errorText, formatDate, humanSize, isCancelled, type RemoteDirPage, type RemoteFile } from "./api";
+import { ContextMenu } from "./Explorer";
 import { t } from "./i18n";
 import { FileGlyph, Icon } from "./icons";
 
@@ -14,6 +18,8 @@ export function parseRemote(path: string): { device: string; trail: string[] } {
 
 export const remotePath = (device: string, trail: string[]) => ["remote:" + device, ...trail].join("/");
 
+const OFFICE = /\.(docx|doc|odt|rtf|txt|xlsx|xls|ods|csv|pptx|ppt|odp)$/i;
+
 type Row = { kind: "dir"; name: string } | { kind: "file"; item: RemoteFile };
 
 export function RemoteExplorer({ path, deviceName, navigate, notify }: {
@@ -23,11 +29,16 @@ export function RemoteExplorer({ path, deviceName, navigate, notify }: {
   notify: (text: string, error?: boolean) => void;
 }) {
   const { device, trail } = parseRemote(path);
+  const share = trail[0]; // undefined an der Geräte-Wurzel (Liste der Freigaben)
+  const curDir = trail.slice(1).join("/");
   const [rows, setRows] = useState<Row[] | null>(null);
   const [next, setNext] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [sel, setSel] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; on: Row | null } | null>(null);
+  const [naming, setNaming] = useState<{ mode: "mkdir" | "rename"; path: string; initial: string } | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const gen = useRef(0);
   const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
@@ -54,7 +65,9 @@ export function RemoteExplorer({ path, deviceName, navigate, notify }: {
       })
       .catch((e) => g === gen.current && setError(errorText(e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path]);
+  }, [path, reloadKey]);
+
+  const reload = () => setReloadKey((k) => k + 1);
 
   const more = () => {
     if (!next) return;
@@ -71,9 +84,41 @@ export function RemoteExplorer({ path, deviceName, navigate, notify }: {
       .catch((e) => notify(errorText(e), true));
   };
 
+  // Pfad einer Zeile innerhalb der Freigabe (ohne führenden Freigabe-Namen).
+  const relOf = (row: Row) => [curDir, row.kind === "dir" ? row.name : row.item.name].filter(Boolean).join("/");
+
+  const opError = (e: unknown) => {
+    const code = (e as { code?: string })?.code;
+    if (code === "PermissionDenied") {
+      notify(
+        t("Dazu fehlt diesem Gerät das Recht. Auf „{name}“ unter „Geräte“ „Dateien ändern“ bzw. „Löschen“ erlauben.", { name: deviceName }),
+        true,
+      );
+    } else if (!isCancelled(e)) {
+      notify(errorText(e), true);
+    }
+  };
+
+  const openOffice = async (item: RemoteFile) => {
+    if (!share) return;
+    setBusy(item.hash);
+    try {
+      await api.remoteOffice(device, share, relOf({ kind: "file", item }), true);
+      notify(t("„{name}“ wird in OnlyOffice im Browser geöffnet.", { name: item.name }));
+    } catch (e) {
+      if (!isCancelled(e)) notify(errorText(e), true);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const open = async (row: Row) => {
     if (row.kind === "dir") {
       navigate(remotePath(device, [...trail, row.name]));
+      return;
+    }
+    if (share && OFFICE.test(row.item.name)) {
+      void openOffice(row.item);
       return;
     }
     setBusy(row.item.hash);
@@ -89,12 +134,53 @@ export function RemoteExplorer({ path, deviceName, navigate, notify }: {
     }
   };
 
+  const submitName = async (value: string) => {
+    const name = value.trim();
+    const n = naming;
+    setNaming(null);
+    if (!n || !name || !share) return;
+    try {
+      if (n.mode === "mkdir") {
+        await api.remoteMkdir(device, share, n.path, name);
+        notify(t("Ordner „{name}“ wird auf {device} angelegt.", { name, device: deviceName }));
+      } else {
+        await api.remoteRename(device, share, n.path, name);
+        notify(t("Wird auf {device} umbenannt.", { device: deviceName }));
+      }
+      setTimeout(reload, 700);
+    } catch (e) {
+      opError(e);
+    }
+  };
+
+  const trashRow = async (row: Row) => {
+    if (!share) return;
+    try {
+      await api.remoteTrash(device, share, relOf(row));
+      notify(t("In den Papierkorb auf {device} verschoben.", { device: deviceName }));
+      setTimeout(reload, 700);
+    } catch (e) {
+      opError(e);
+    }
+  };
+
   const crumbs = [deviceName, ...trail];
   return (
     <>
       <div className="toolbar">
         <button className="iconbtn" disabled={trail.length === 0} onClick={() => navigate(remotePath(device, trail.slice(0, -1)))} title={t("Nach oben")}>
           <Icon.up />
+        </button>
+        <button
+          className="iconbtn"
+          disabled={!share}
+          onClick={() => setNaming({ mode: "mkdir", path: curDir, initial: t("Neuer Ordner") })}
+          title={share ? t("Neuer Ordner") : t("Zum Anlegen zuerst eine Freigabe öffnen")}
+        >
+          <Icon.newfolder />
+        </button>
+        <button className="iconbtn" onClick={reload} title={t("Aktualisieren")}>
+          <Icon.refresh />
         </button>
         <div className="crumbs">
           {crumbs.map((c, i) => (
@@ -105,7 +191,17 @@ export function RemoteExplorer({ path, deviceName, navigate, notify }: {
           ))}
         </div>
       </div>
-      <div className="view" tabIndex={0}>
+      <div
+        className="view"
+        tabIndex={0}
+        onContextMenu={(e) => {
+          // Rechtsklick auf leere Fläche: Menü ohne Zeile (nur wenn in einer Freigabe).
+          if (e.target === e.currentTarget && share) {
+            e.preventDefault();
+            setMenu({ x: e.clientX, y: e.clientY, on: null });
+          }
+        }}
+      >
         {error ? (
           <div className="empty"><div><div className="big">{t("Ordner nicht lesbar")}</div>{error}</div></div>
         ) : rows === null ? (
@@ -133,6 +229,11 @@ export function RemoteExplorer({ path, deviceName, navigate, notify }: {
                     onClick={() => setSel(key)}
                     onDoubleClick={() => open(r)}
                     onKeyDown={(e) => e.key === "Enter" && open(r)}
+                    onContextMenu={(e) => {
+                      e.preventDefault();
+                      setSel(key);
+                      setMenu({ x: e.clientX, y: e.clientY, on: r });
+                    }}
                     tabIndex={0}
                   >
                     <td className="name">
@@ -158,6 +259,89 @@ export function RemoteExplorer({ path, deviceName, navigate, notify }: {
         <span className="spacer" />
         {busy && <span>{t("Wird geladen …")}</span>}
       </div>
+
+      {menu && (
+        <ContextMenu x={menu.x} y={menu.y} onClose={() => setMenu(null)}>
+          {menu.on ? (
+            <>
+              {menu.on.kind === "file" && share && OFFICE.test(menu.on.item.name) && (
+                <button onClick={() => void openOffice((menu.on as { item: RemoteFile }).item)}>
+                  <Icon.documents /> {t("Mit OnlyOffice öffnen")}
+                </button>
+              )}
+              <button onClick={() => void open(menu.on!)}>
+                <Icon.open /> {menu.on.kind === "dir" ? t("Öffnen") : t("Herunterladen und öffnen")}
+              </button>
+              {share && (
+                <>
+                  <hr />
+                  <button
+                    onClick={() =>
+                      setNaming({
+                        mode: "rename",
+                        path: relOf(menu.on!),
+                        initial: menu.on!.kind === "dir" ? menu.on!.name : menu.on!.item.name,
+                      })
+                    }
+                  >
+                    <Icon.rename /> {t("Umbenennen")}
+                  </button>
+                  <button className="danger" onClick={() => void trashRow(menu.on!)}>
+                    <Icon.trash /> {t("In den Papierkorb")}
+                  </button>
+                </>
+              )}
+            </>
+          ) : (
+            <button onClick={() => setNaming({ mode: "mkdir", path: curDir, initial: t("Neuer Ordner") })}>
+              <Icon.newfolder /> {t("Neuer Ordner")}
+            </button>
+          )}
+        </ContextMenu>
+      )}
+
+      {naming && createPortal(
+        <NameDialog
+          title={naming.mode === "mkdir" ? t("Neuer Ordner") : t("Umbenennen")}
+          initial={naming.initial}
+          submitLabel={naming.mode === "mkdir" ? t("Anlegen") : t("Umbenennen")}
+          onSubmit={submitName}
+          onClose={() => setNaming(null)}
+        />,
+        document.body,
+      )}
     </>
+  );
+}
+
+function NameDialog({ title, initial, submitLabel, onSubmit, onClose }: {
+  title: string;
+  initial: string;
+  submitLabel: string;
+  onSubmit: (value: string) => void;
+  onClose: () => void;
+}) {
+  const [value, setValue] = useState(initial);
+  return (
+    <div className="overlay dim" onKeyDown={(e) => e.key === "Escape" && onClose()} tabIndex={-1}>
+      <div className="dialog" role="dialog" aria-label={title}>
+        <div className="strong">{title}</div>
+        <input
+          className="field"
+          autoFocus
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && value.trim()) onSubmit(value);
+          }}
+          onFocus={(e) => e.currentTarget.select()}
+        />
+        <div className="line">
+          <span className="grow" />
+          <button className="btn" onClick={onClose}>{t("Abbrechen")}</button>
+          <button className="btn primary" disabled={!value.trim()} onClick={() => onSubmit(value)}>{submitLabel}</button>
+        </div>
+      </div>
+    </div>
   );
 }

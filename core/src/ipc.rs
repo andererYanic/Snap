@@ -584,6 +584,17 @@ pub enum Request {
         #[serde(default)]
         write: bool,
     },
+    /// Eine mit [`RemoteOfficeOpen`] erhaltene Editor-Config lokal als Browser-Seite bereitstellen
+    /// (nur `127.0.0.1`, eigener Ursprung). Der Desktop öffnet die zurückgegebene Adresse im
+    /// Standard-Browser; so läuft das OnlyOffice-Skript außerhalb der App, die strenge CSP des
+    /// Hauptfensters bleibt unberührt.
+    OfficeLocalPage {
+        onlyoffice_url: String,
+        config: serde_json::Value,
+        token: String,
+        #[serde(default)]
+        name: String,
+    },
     /// Einem gekoppelten Gerät die eigene Push-Adresse (zum Wecken) hinterlegen, damit es dieses
     /// Gerät aufwecken kann, wenn die App geschlossen ist. `wake_key`: 32 Byte als 64 Hex-Zeichen.
     PushRegister {
