@@ -4,6 +4,8 @@
     <string name="drop_bg_ready">Snap Drop is ready to receive</string>
     <string name="drop_bg_always">Snap Drop receives in the background</string>
     <string name="drop_bg_text">Tap to open Snap</string>
+    <string name="push_serve_title">Snap is reachable briefly</string>
+    <string name="push_serve_text">A paired device is accessing shared files.</string>
     <string name="drop_wake_contact">%1$s wants to send you something – tap to receive.</string>
     <string name="drop_wake_someone">Someone nearby wants to send you something – tap to receive.</string>
     <string name="drop_offer_files">wants to send you %1$s (%2$s)</string>

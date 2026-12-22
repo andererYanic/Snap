@@ -227,6 +227,26 @@
           <action android:name="org.unifiedpush.android.connector.RAISE_TO_FOREGROUND" />
         </intent-filter>
       </service>
+      <!-- Push-Wecken für gekoppelte Geräte (siehe Push.kt): eigener Empfänger, behandelt nur
+           seine eigenen Tokens; fremde (z. B. für Drop) ignoriert er. -->
+      <receiver android:name=".PushReceiver" android:exported="true">
+        <intent-filter>
+          <action android:name="org.unifiedpush.android.connector.MESSAGE" />
+          <action android:name="org.unifiedpush.android.connector.UNREGISTERED" />
+          <action android:name="org.unifiedpush.android.connector.NEW_ENDPOINT" />
+          <action android:name="org.unifiedpush.android.connector.REGISTRATION_FAILED" />
+        </intent-filter>
+      </receiver>
+      <service android:name=".PushRaiseService" android:exported="true">
+        <intent-filter>
+          <action android:name="org.unifiedpush.android.connector.RAISE_TO_FOREGROUND" />
+        </intent-filter>
+      </service>
+      <!-- Kurzer Dienst, der nach einer Weck-Nachricht den Kern-Endpunkt hochfährt -->
+      <service
+        android:name=".PushServeService"
+        android:exported="false"
+        android:foregroundServiceType="connectedDevice" />
       <receiver android:name=".DropWakeReceiver" android:exported="false">
         <intent-filter>
           <action android:name="android.intent.action.BOOT_COMPLETED" />

@@ -756,6 +756,19 @@ export function DropPage({ theme, notify }: { theme: Theme; notify: (text: strin
     }
   };
 
+  const changeCorePush = async (on: boolean) => {
+    if (!bg) {
+      return;
+    }
+    setBg({ ...bg, corePush: on });
+    core.haptic('tick');
+    drop.setCorePush(on);
+    const fresh = await drop.backgroundState().catch(() => null);
+    if (fresh) {
+      setBg(fresh);
+    }
+  };
+
   const saveName = async (value: string | null) => {
     try {
       if (editing === 'me') {
@@ -940,6 +953,25 @@ export function DropPage({ theme, notify }: { theme: Theme; notify: (text: strin
                 accessibilityLabel={t('Im Hintergrund empfangen')}
               />
             </View>
+            {bg.corePushDistributor ? (
+              <>
+                <View style={s.sep} />
+                <View style={s.row}>
+                  <Icon name="nearby" size={22} color={theme.text2 as string} />
+                  <View style={s.grow}>
+                    <Text style={s.label}>{t('Dateien auch über Push erreichbar')}</Text>
+                    <Text style={s.meta}>{t('Gekoppelte Geräte wecken dein Handy über {app}, wenn Snap geschlossen ist, und greifen dann auf freigegebene Ordner zu. Jedes Gerät bekommt eine eigene Adresse; der Push-Dienst sieht nur einen wechselnden Zufallswert. Kein Google.', { app: bg.corePushDistributor })}</Text>
+                  </View>
+                  <Switch
+                    value={!!bg.corePush}
+                    onValueChange={(v) => changeCorePush(v)}
+                    trackColor={{ true: theme.accent as string, false: theme.surface2 as string }}
+                    thumbColor={theme.surface as string}
+                    accessibilityLabel={t('Dateien auch über Push erreichbar')}
+                  />
+                </View>
+              </>
+            ) : null}
             {bg.enabled ? (
               <>
                 <View style={s.sep} />

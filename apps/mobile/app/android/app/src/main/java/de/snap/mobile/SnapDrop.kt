@@ -302,6 +302,12 @@ class SnapDropModule(private val ctx: ReactApplicationContext) : ReactContextBas
     DropPush.setEnabled(ctx, enabled)
   }
 
+  /** „Dateien auch über Push erreichbar“: weckt dieses Gerät für den Zugriff gekoppelter Geräte. */
+  @ReactMethod
+  fun setCorePush(enabled: Boolean) {
+    Push.setEnabled(ctx, enabled)
+  }
+
   /** Ende eines „Alle“-Fensters (Unix-Sekunden, 0 = keins) – für das Wecken „wie Sichtbarkeit“. */
   @ReactMethod
   fun setEveryoneUntil(until: Double) {
@@ -320,6 +326,8 @@ class SnapDropModule(private val ctx: ReactApplicationContext) : ReactContextBas
     m.putBoolean("supported", Build.VERSION.SDK_INT >= 26 && DropWake.selfTest())
     m.putBoolean("push", DropPush.enabled(ctx))
     m.putString("pushDistributor", DropPush.distributorLabel(ctx))
+    m.putBoolean("corePush", Push.enabled(ctx))
+    m.putString("corePushDistributor", Push.distributorLabel(ctx))
     promise.resolve(m)
   }
 
