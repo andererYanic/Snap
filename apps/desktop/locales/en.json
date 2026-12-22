@@ -3,6 +3,10 @@
   "locale": "en-GB",
   "strings": {
     " · Passwort": " · password",
+    "PDF erzeugen": "creating the PDF",
+    "PDF speichern": "saving the PDF",
+    "PDF teilen": "sharing the PDF",
+    "Das PDF konnte nicht erstellt werden ({step}): {why}": "The PDF could not be created ({step}): {why}",
     "Als PDF speichern": "Save as PDF",
     "PDF gespeichert.": "PDF saved.",
     "PDF konnte nicht erstellt werden.": "The PDF could not be created.",
