@@ -365,6 +365,69 @@ pub async fn set_autostart(enabled: bool) -> UiResult<Value> {
     Ok(serde_json::json!({ "enabled": enabled }))
 }
 
+// ---------------------------------------------------------------- Rechnungen (lokal gespeichert)
+
+fn invoice_dir() -> UiResult<PathBuf> {
+    directories::BaseDirs::new()
+        .map(|b| b.config_dir().join("snap"))
+        .ok_or_else(|| UiError::new("Internal", "Kein Konfigurationsordner."))
+}
+
+fn invoice_file(key: &str) -> UiResult<PathBuf> {
+    if key.is_empty() || key.len() > 40 || !key.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') {
+        return Err(UiError::new("InvalidInput", "Ungültiger Schlüssel."));
+    }
+    Ok(invoice_dir()?.join(format!("rechnung_{key}.json")))
+}
+
+/// Gespeicherte Rechnungsdaten (Stammdaten bzw. Entwurf) lesen; fehlt die Datei: null.
+#[tauri::command]
+pub async fn invoice_get(key: String) -> UiResult<Value> {
+    let file = invoice_file(&key)?;
+    match std::fs::read_to_string(&file) {
+        Ok(s) => serde_json::from_str(&s).map_err(|e| UiError::new("Internal", format!("Unlesbar: {e}"))),
+        Err(_) => Ok(Value::Null),
+    }
+}
+
+/// Rechnungsdaten lokal speichern – nur auf diesem Gerät, nicht über den Dienst.
+#[tauri::command]
+pub async fn invoice_set(key: String, value: Value) -> UiResult<()> {
+    let file = invoice_file(&key)?;
+    let data = serde_json::to_string(&value).map_err(|e| UiError::new("Internal", e.to_string()))?;
+    if data.len() > 1_000_000 {
+        return Err(UiError::new("InvalidInput", "Zu groß."));
+    }
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| UiError::new("Internal", e.to_string()))?;
+    }
+    std::fs::write(&file, data).map_err(|e| UiError::new("Internal", format!("Speichern nicht möglich: {e}")))?;
+    Ok(())
+}
+
+/// Fertiges PDF (`bytes`) über einen Speichern-Dialog ablegen. Erzeugt wird es in der Oberfläche
+/// mit pdf-lib – unabhängig vom Druck des Webviews (der unter WebKitGTK oft fehlt).
+#[tauri::command]
+pub async fn save_pdf(app: AppHandle, bytes: Vec<u8>, name: String) -> UiResult<Value> {
+    if bytes.len() < 5 || &bytes[..5] != b"%PDF-" || bytes.len() > 32 * 1024 * 1024 {
+        return Err(UiError::new("InvalidInput", "Kein gültiges PDF."));
+    }
+    let clean: String =
+        name.rsplit(['/', '\\']).next().unwrap_or("").chars().filter(|c| !c.is_control()).take(120).collect();
+    let stem = if clean.trim().is_empty() { "Rechnung".to_string() } else { clean.trim().to_string() };
+    let fname = if stem.to_ascii_lowercase().ends_with(".pdf") { stem } else { format!("{stem}.pdf") };
+    let app2 = app.clone();
+    let picked = tokio::task::spawn_blocking(move || {
+        app2.dialog().file().add_filter("PDF", &["pdf"]).set_file_name(&fname).blocking_save_file()
+    })
+    .await
+    .map_err(|e| UiError::new("Internal", e.to_string()))?;
+    let Some(picked) = picked else { return Err(cancelled()) };
+    let path = picked.into_path().map_err(|_| UiError::new("InvalidInput", "Ungültiger Pfad."))?;
+    std::fs::write(&path, &bytes).map_err(|e| UiError::new("Internal", format!("Speichern nicht möglich: {e}")))?;
+    Ok(serde_json::json!({ "saved": true }))
+}
+
 /// Startet `space-daemon start` als eigene Flatpak-Instanz. Die Anzeige-Variablen werden
 /// mitgegeben, weil die neue Instanz die Umgebung des Portals erbt (für den Abgleich der
 /// Zwischenablage). Ohne `--watch-bus`: der Dienst überlebt das Fenster.

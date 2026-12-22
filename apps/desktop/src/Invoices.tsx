@@ -1,38 +1,16 @@
-// Rechnungsvorlage für den Desktop – dieselbe Idee wie am Handy, aber als React-Seite (CSP-konform,
-// kein iframe, kein Inline-Skript). Stammdaten und Entwurf liegen nur lokal im Browser-Speicher der
-// App; nichts verlässt das Gerät. „Als PDF speichern" läuft über den Druckdialog des Systems.
+// Rechnungsvorlage für den Desktop – dieselbe Idee und derselbe PDF-Erzeuger wie am Handy
+// (pdf-lib, kein Webview-Druck – der fehlt unter WebKitGTK oft). Stammdaten und Entwurf liegen
+// nur lokal auf diesem Gerät (über den Dienst-unabhängigen Datei-Befehl `invoice_set`), nicht im
+// Browser-Speicher der App (der unter WebKitGTK nicht zuverlässig erhalten bleibt).
 import { useEffect, useRef, useState } from "react";
+import { api, isCancelled } from "./api";
+import { DEFAULT_TEXTS, formatEuro, heute, naechsteNummer, parseBetrag, type InvoiceData, type InvoiceItem } from "./invoice";
+import { buildInvoicePdfBase64 } from "./invoicePdf";
 import { t } from "./i18n";
 import type { Toast } from "./App";
 
-interface Item {
-  bez: string;
-  datum: string;
-  betrag: string;
-}
-interface Data {
-  to: string;
-  titel: string;
-  nummer: string;
-  datum: string;
-  intro: string;
-  items: Item[];
-  ust: string;
-  bitte: string;
-  schluss: string;
-  from: string;
-  bank: string;
-  gruss: string;
-}
-
-const TEXTS = {
-  intro: "Vielen Dank für Ihren Auftrag. Hiermit stelle ich folgende Leistungen in Rechnung:",
-  ust: "Es wird gemäß UStG. §19 Abs.1 keine Umsatzsteuer erhoben.",
-  bitte: "Ich bitte um Überweisung des Rechnungsbetrags unter Angabe der Rechnungsnummer auf folgendes Konto:",
-  schluss: "Für weitere Fragen stehe ich Ihnen sehr gerne zur Verfügung.",
-};
-const PROFILE_KEY = "rechnung_stammdaten_v1";
-const DRAFT_KEY = "rechnung_entwurf_v1";
+const PROFILE_KEY = "stammdaten";
+const DRAFT_KEY = "entwurf";
 
 interface Profile {
   from: string;
@@ -45,60 +23,35 @@ interface Profile {
   lastNummer: string;
 }
 
-function parseBetrag(txt: string): number {
-  if (!txt) return 0;
-  const n = parseFloat(String(txt).replace(/[€\s]/g, "").replace(/\./g, "").replace(",", "."));
-  return isNaN(n) ? 0 : n;
-}
-function fmtEuro(n: number): string {
-  return n.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
-}
-function heute(): string {
-  const d = new Date();
-  const p = (x: number) => String(x).padStart(2, "0");
-  return `${p(d.getDate())}.${p(d.getMonth() + 1)}.${d.getFullYear()}`;
-}
-function naechsteNummer(s: string): string {
-  if (!s) return "";
-  return String(s).replace(/(\d+)(?!.*\d)/, (m) => String(Number(m) + 1).padStart(m.length, "0"));
-}
+const EMPTY_PROFILE: Profile = {
+  from: "",
+  bank: "",
+  gruss: "",
+  intro: DEFAULT_TEXTS.intro,
+  ust: DEFAULT_TEXTS.ust,
+  bitte: DEFAULT_TEXTS.bitte,
+  schluss: DEFAULT_TEXTS.schluss,
+  lastNummer: "",
+};
 
-function loadProfile(): Profile {
-  const empty: Profile = { from: "", bank: "", gruss: "", intro: TEXTS.intro, ust: TEXTS.ust, bitte: TEXTS.bitte, schluss: TEXTS.schluss, lastNummer: "" };
-  try {
-    const raw = localStorage.getItem(PROFILE_KEY);
-    return raw ? { ...empty, ...JSON.parse(raw) } : empty;
-  } catch {
-    return empty;
-  }
-}
-function freshData(p: Profile): Data {
+function freshData(p: Profile): InvoiceData {
   return {
     to: "",
     titel: "",
     nummer: p.lastNummer ? naechsteNummer(p.lastNummer) : "",
     datum: heute(),
-    intro: p.intro || TEXTS.intro,
+    intro: p.intro || DEFAULT_TEXTS.intro,
     items: [{ bez: "", datum: "", betrag: "" }],
-    ust: p.ust || TEXTS.ust,
-    bitte: p.bitte || TEXTS.bitte,
-    schluss: p.schluss || TEXTS.schluss,
+    ust: p.ust || DEFAULT_TEXTS.ust,
+    bitte: p.bitte || DEFAULT_TEXTS.bitte,
+    schluss: p.schluss || DEFAULT_TEXTS.schluss,
     from: p.from,
     bank: p.bank,
     gruss: p.gruss,
   };
 }
-function initialData(): Data {
-  try {
-    const raw = localStorage.getItem(DRAFT_KEY);
-    if (raw) return { ...freshData(loadProfile()), ...JSON.parse(raw) };
-  } catch {
-    /* beschädigter Entwurf: frisch beginnen */
-  }
-  return freshData(loadProfile());
-}
 
-/** Textfeld, das mit dem Inhalt mitwächst, damit der Druck nichts abschneidet. */
+/** Textfeld, das mit dem Inhalt mitwächst, damit nichts abgeschnitten wirkt. */
 function AutoText({ value, onChange, placeholder, className }: { value: string; onChange: (v: string) => void; placeholder?: string; className?: string }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -121,53 +74,86 @@ function AutoText({ value, onChange, placeholder, className }: { value: string; 
 }
 
 export default function Invoices({ notify }: { notify: (t: Toast) => void }) {
-  const [data, setData] = useState<Data>(initialData);
+  const [data, setData] = useState<InvoiceData>(() => freshData(EMPTY_PROFILE));
+  const profile = useRef<Profile>(EMPTY_PROFILE);
+  const loaded = useRef(false);
 
-  // Entwurf automatisch lokal sichern.
+  // Beim Öffnen: gespeicherte Stammdaten und den letzten Entwurf laden.
   useEffect(() => {
-    const id = setTimeout(() => {
+    (async () => {
       try {
-        localStorage.setItem(DRAFT_KEY, JSON.stringify(data));
+        const p = (await api.invoiceGet<Profile>(PROFILE_KEY)) ?? null;
+        profile.current = { ...EMPTY_PROFILE, ...(p ?? {}) };
+        const draft = (await api.invoiceGet<InvoiceData>(DRAFT_KEY)) ?? null;
+        setData(draft ? { ...freshData(profile.current), ...draft } : freshData(profile.current));
       } catch {
-        /* Speicher voll o. Ä.: ignorieren */
+        /* nichts gespeichert oder nicht lesbar: frisch beginnen */
+      } finally {
+        loaded.current = true;
       }
-    }, 400);
+    })();
+  }, []);
+
+  // Entwurf automatisch lokal sichern (erst nachdem der gespeicherte Stand geladen wurde).
+  useEffect(() => {
+    if (!loaded.current) return;
+    const id = setTimeout(() => {
+      api.invoiceSet(DRAFT_KEY, data).catch(() => {});
+    }, 500);
     return () => clearTimeout(id);
   }, [data]);
 
-  const set = (patch: Partial<Data>) => setData((d) => ({ ...d, ...patch }));
-  const setItem = (i: number, patch: Partial<Item>) => setData((d) => ({ ...d, items: d.items.map((it, k) => (k === i ? { ...it, ...patch } : it)) }));
+  const set = (patch: Partial<InvoiceData>) => setData((d) => ({ ...d, ...patch }));
+  const setItem = (i: number, patch: Partial<InvoiceItem>) => setData((d) => ({ ...d, items: d.items.map((it, k) => (k === i ? { ...it, ...patch } : it)) }));
   const addItem = () => setData((d) => ({ ...d, items: [...d.items, { bez: "", datum: "", betrag: "" }] }));
   const delItem = (i: number) => setData((d) => ({ ...d, items: d.items.length > 1 ? d.items.filter((_, k) => k !== i) : d.items }));
-  const total = fmtEuro(data.items.reduce((s, it) => s + parseBetrag(it.betrag), 0));
+  const total = formatEuro(data.items.reduce((s, it) => s + parseBetrag(it.betrag), 0));
 
-  const saveProfile = () => {
-    const p: Profile = { from: data.from, bank: data.bank, gruss: data.gruss, intro: data.intro, ust: data.ust, bitte: data.bitte, schluss: data.schluss, lastNummer: loadProfile().lastNummer };
+  const saveProfile = async () => {
+    const p: Profile = {
+      from: data.from,
+      bank: data.bank,
+      gruss: data.gruss,
+      intro: data.intro,
+      ust: data.ust,
+      bitte: data.bitte,
+      schluss: data.schluss,
+      lastNummer: profile.current.lastNummer,
+    };
     try {
-      localStorage.setItem(PROFILE_KEY, JSON.stringify(p));
+      await api.invoiceSet(PROFILE_KEY, p);
+      profile.current = p;
       notify({ text: t("Meine Daten gespeichert.") });
     } catch {
       notify({ text: t("Speichern nicht möglich."), error: true });
     }
   };
 
-  const neueRechnung = () => {
-    const p = loadProfile();
-    // Zuletzt genutzte Nummer merken, damit die nächste hochzählt.
+  const neueRechnung = async () => {
     if (data.nummer.trim()) {
-      try {
-        localStorage.setItem(PROFILE_KEY, JSON.stringify({ ...p, lastNummer: data.nummer }));
-      } catch {
-        /* ignorieren */
-      }
+      const p = { ...profile.current, lastNummer: data.nummer };
+      profile.current = p;
+      await api.invoiceSet(PROFILE_KEY, p).catch(() => {});
     }
-    setData(freshData(loadProfile()));
+    setData(freshData(profile.current));
+  };
+
+  const exportPdf = async () => {
+    try {
+      const b64 = await buildInvoicePdfBase64(data);
+      const bytes = Array.from(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+      const title = data.titel.trim() || data.nummer.trim() || "Rechnung";
+      const r = await api.savePdf(bytes, title);
+      if (r.saved) notify({ text: t("PDF gespeichert.") });
+    } catch (e) {
+      if (!isCancelled(e)) notify({ text: t("PDF konnte nicht erstellt werden."), error: true });
+    }
   };
 
   return (
     <div className="r-wrap">
       <div className="r-bar no-print">
-        <button className="r-btn primary" onClick={() => window.print()}>{t("Als PDF speichern / Drucken")}</button>
+        <button className="r-btn primary" onClick={exportPdf}>{t("Als PDF speichern")}</button>
         <button className="r-btn" onClick={addItem}>{t("+ Position")}</button>
         <button className="r-btn" onClick={saveProfile}>{t("Meine Daten speichern")}</button>
         <button className="r-btn" onClick={neueRechnung}>{t("Neue Rechnung")}</button>
@@ -219,7 +205,7 @@ export default function Invoices({ notify }: { notify: (t: Toast) => void }) {
                     value={it.betrag}
                     placeholder="0,00 €"
                     onChange={(e) => setItem(i, { betrag: e.target.value })}
-                    onBlur={(e) => setItem(i, { betrag: e.target.value.trim() === "" ? "" : fmtEuro(parseBetrag(e.target.value)) })}
+                    onBlur={(e) => setItem(i, { betrag: e.target.value.trim() === "" ? "" : formatEuro(parseBetrag(e.target.value)) })}
                   />
                 </td>
                 <td className="r-del no-print">
