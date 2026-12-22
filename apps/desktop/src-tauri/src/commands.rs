@@ -8,6 +8,7 @@ use space_core::drop::DropRequest;
 use space_core::fileops::jobs::FileOp;
 use space_core::fileops::ops::Conflict;
 use space_core::ipc::Request;
+use std::path::PathBuf;
 use tauri::{AppHandle, State};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
