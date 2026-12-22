@@ -225,6 +225,8 @@ pub fn required_capability(req: &Request) -> Capability {
         | Request::RemoteLinkRevoke { .. }
         // Office auf einem anderen Gerät (Server) öffnen: nur lokal; das Zielgerät prüft office.open selbst.
         | Request::RemoteOfficeOpen { .. }
+        // Lokale Editor-Seite (nur 127.0.0.1) für den Browser des eigenen Rechners: rein lokal.
+        | Request::OfficeLocalPage { .. }
         | Request::SpaceUsage { .. }
         | Request::Duplicates { .. }
         | Request::Timeline { .. }

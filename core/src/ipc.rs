@@ -584,6 +584,17 @@ pub enum Request {
         #[serde(default)]
         write: bool,
     },
+    /// Eine mit [`RemoteOfficeOpen`] erhaltene Editor-Config lokal als Browser-Seite bereitstellen
+    /// (nur `127.0.0.1`, eigener Ursprung). Der Desktop öffnet die zurückgegebene Adresse im
+    /// Standard-Browser; so läuft das OnlyOffice-Skript außerhalb der App, die strenge CSP des
+    /// Hauptfensters bleibt unberührt.
+    OfficeLocalPage {
+        onlyoffice_url: String,
+        config: serde_json::Value,
+        token: String,
+        #[serde(default)]
+        name: String,
+    },
     /// Speicheranalyse eines indexierten Ordners (Unterordner, Dateitypen, größte Dateien).
     SpaceUsage {
         path: PathBuf,

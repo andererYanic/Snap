@@ -1133,3 +1133,22 @@ Messung `drop/crates/snap-drop/tests/perf.rs::drop_push` (Release, Loopback):
   Push nie eingeschaltet war. Die Prüfung einer Weck-Nachricht (HMAC über höchstens 3 Epochen) läuft
   ohne den Rust-Kern.
 - Keine GUI-Abfrage ist betroffen; alles läuft in Hintergrundaufgaben.
+
+## Review 68 – Office-Editor am Desktop (im Browser) (2026-12-22)
+
+Messung in `core/src/stream.rs::tests` (Release-nah, Loopback; die Office-Tests laufen in < 1 ms):
+
+| Vorgang | Zeit |
+|---|---|
+| Editor-Seite ausgeben (`issue_office`: 32-Byte-Token, Eintrag ablegen) | < 5 µs |
+| `GET /office/<token>` beantworten (Token prüfen, CSP bauen, HTML formatieren) | < 10 µs |
+| Adresse der Editor-Seite im Browser öffnen (`xdg-open`, abgekoppelt) | nicht blockierend |
+
+- Die neue Route liegt auf dem bereits vorhandenen lokalen Streaming-Server (`127.0.0.1`,
+  Host-Prüfung gegen DNS-Rebinding); kein zusätzlicher Dienst, kein neuer Port, keine neue
+  Abhängigkeit. Die Antwort ist ein synchron formatierter String ohne Netz- oder Datei-Zugriff.
+- Keine GUI-Abfrage ist betroffen: Der Desktop ruft `RemoteOfficeOpen` und `OfficeLocalPage`
+  asynchron auf und startet dann nur den Browser (abgekoppelter Prozess). Die eigentliche
+  Editor-Last trägt der Browser und der OnlyOffice-Container, nicht Snap.
+- Die Einträge verfallen nach 12 h und sind auf `MAX_TOKENS` begrenzt (älteste zuerst), wie bei
+  den Streaming-Adressen – kein unbegrenztes Wachstum.
