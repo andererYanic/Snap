@@ -3,6 +3,12 @@
   "locale": "en-GB",
   "strings": {
     " · Passwort": " · password",
+    "Zum Anlegen zuerst eine Freigabe öffnen": "Open a share first to create folders",
+    "Herunterladen und öffnen": "Download and open",
+    "Anlegen": "Create",
+    "„{name}“ wird in OnlyOffice im Browser geöffnet.": "Opening “{name}” in OnlyOffice in the browser.",
+    "Ordner „{name}“ wird auf {device} angelegt.": "Creating folder “{name}” on {device}.",
+    "Dazu fehlt diesem Gerät das Recht. Auf „{name}“ unter „Geräte“ „Dateien ändern“ bzw. „Löschen“ erlauben.": "This device lacks the right for that. On “{name}” under “Devices”, allow “Modify files” or “Delete”.",
     "+ Position": "+ Item",
     "+ Position hinzufügen": "+ Add item",
     "1 Datei": "1 file",
