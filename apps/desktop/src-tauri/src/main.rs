@@ -117,6 +117,8 @@ fn main() {
             commands::autostart_state,
             commands::set_autostart,
             commands::invoice_get,
+            commands::ui_get,
+            commands::ui_set,
             commands::invoice_set,
             commands::save_pdf,
             commands::places,

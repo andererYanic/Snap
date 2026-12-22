@@ -2,6 +2,10 @@
   "name": "English",
   "locale": "en-GB",
   "strings": {
+    "Zu Favoriten hinzufügen": "Add to favorites",
+    "Zuletzt verwendet": "Recent",
+    "Noch nichts geöffnet. Hier erscheinen die zuletzt geöffneten Dateien – nur auf diesem Gerät gespeichert.": "Nothing opened yet. Recently opened files appear here – stored only on this device.",
+    "Liste leeren": "Clear list",
     " · Passwort": " · password",
     "PDF erzeugen": "creating the PDF",
     "PDF speichern": "saving the PDF",

@@ -373,11 +373,51 @@ fn invoice_dir() -> UiResult<PathBuf> {
         .ok_or_else(|| UiError::new("Internal", "Kein Konfigurationsordner."))
 }
 
-fn invoice_file(key: &str) -> UiResult<PathBuf> {
+/// Datei eines lokalen Schlüssels (`<Konfig>/snap/<prefix>_<key>.json`); Schlüssel nur `a-z_`.
+fn local_file(prefix: &str, key: &str) -> UiResult<PathBuf> {
     if key.is_empty() || key.len() > 40 || !key.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') {
         return Err(UiError::new("InvalidInput", "Ungültiger Schlüssel."));
     }
-    Ok(invoice_dir()?.join(format!("rechnung_{key}.json")))
+    Ok(invoice_dir()?.join(format!("{prefix}_{key}.json")))
+}
+
+fn invoice_file(key: &str) -> UiResult<PathBuf> {
+    local_file("rechnung", key)
+}
+
+fn read_local(file: &std::path::Path) -> UiResult<Value> {
+    match std::fs::read_to_string(file) {
+        Ok(s) => serde_json::from_str(&s).map_err(|e| UiError::new("Internal", format!("Unlesbar: {e}"))),
+        Err(_) => Ok(Value::Null),
+    }
+}
+
+fn write_local(file: &std::path::Path, value: &Value) -> UiResult<()> {
+    let data = serde_json::to_string(value).map_err(|e| UiError::new("Internal", e.to_string()))?;
+    if data.len() > 1_000_000 {
+        return Err(UiError::new("InvalidInput", "Zu groß."));
+    }
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| UiError::new("Internal", e.to_string()))?;
+    }
+    // Erst in eine Nachbardatei schreiben, dann umbenennen: nie eine halb geschriebene Datei.
+    let tmp = file.with_extension("json.tmp");
+    std::fs::write(&tmp, data)
+        .and_then(|_| std::fs::rename(&tmp, file))
+        .map_err(|e| UiError::new("Internal", format!("Speichern nicht möglich: {e}")))
+}
+
+/// Lokale Oberflächen-Daten lesen (Favoriten, zuletzt verwendet …); fehlt die Datei: null.
+/// Bewusst nicht im Browser-Speicher der App – der bleibt unter WebKitGTK nicht zuverlässig.
+#[tauri::command]
+pub async fn ui_get(key: String) -> UiResult<Value> {
+    read_local(&local_file("ui", &key)?)
+}
+
+/// Lokale Oberflächen-Daten speichern (nur auf diesem Gerät, nie abgeglichen).
+#[tauri::command]
+pub async fn ui_set(key: String, value: Value) -> UiResult<()> {
+    write_local(&local_file("ui", &key)?, &value)
 }
 
 /// Gespeicherte Rechnungsdaten (Stammdaten bzw. Entwurf) lesen; fehlt die Datei: null.
