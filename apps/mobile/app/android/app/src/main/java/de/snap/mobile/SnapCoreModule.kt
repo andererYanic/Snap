@@ -48,6 +48,8 @@ class SnapCoreModule(private val ctx: ReactApplicationContext) : ReactContextBas
         }
         // Angebote auch zeigen, wenn die App im Hintergrund ist (Mitteilung bzw. Popup)
         DropNotify.install(ctx.applicationContext)
+        // Push-Anmeldungen (Erreichbarkeit gekoppelter Geräte) mit den aktuellen Kopplungen abgleichen.
+        Push.syncAsync(ctx.applicationContext)
         promise.resolve(core.apiVersion().toInt())
       } catch (e: SnapException) {
         promise.reject("start", e.message, e)

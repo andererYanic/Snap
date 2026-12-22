@@ -1172,3 +1172,18 @@ beide laufen unter 0,3 s):
 - Keine GUI-Abfrage ist betroffen: Der Zugriff auf ein Gerät läuft ohnehin asynchron im Hintergrund;
   das Wecken verlängert im schlechtesten Fall die Wartezeit (3 s Vorprüfung + bis zu 30 s Aufwachen),
   blockiert aber keine Oberfläche.
+
+## Review 70 – Push-Wecken Android (Phase 2) (2026-12-22)
+
+Reine Android-Seite; keine neue Rust-Last. Die messbaren Teile sind schon abgedeckt: das
+Weck-Senden und die Adressprüfung in Review 69 (Kern), das Bedienen über die bestehende
+Übertragung in den früheren Reviews.
+
+- Der Empfänger prüft die Weck-Nachricht ohne den Rust-Kern (javax.crypto HMAC, drei Epochen) in
+  Mikrosekunden; die Drosselung (20 s / 30 je Stunde) verhindert Dauerwecken.
+- `PushServeService` fährt den Kern nur bei einem echten Weck-Treffer hoch und beendet sich nach
+  ~3 Minuten wieder (ein erneutes Wecken verlängert das Fenster). Keine Dauerverbindung, keine
+  dauerhafte Mitteilung.
+- Die Anmeldung beim Verteiler läuft im Hintergrund (`syncAsync`) beim App-Start, beim Umschalten
+  und nach einem Neustart; sie fasst den Kern nur an, wenn der Schalter an ist.
+- Keine GUI-Abfrage ist betroffen.

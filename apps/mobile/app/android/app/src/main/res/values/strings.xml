@@ -8,6 +8,9 @@
     <string name="drop_bg_ready">Snap Drop ist kurz empfangsbereit</string>
     <string name="drop_bg_always">Snap Drop empfängt im Hintergrund</string>
     <string name="drop_bg_text">Tippen, um Snap zu öffnen</string>
+    <!-- Push-Wecken: kurzer Dienst, der den Kern für den Zugriff eines Geräts hochfährt -->
+    <string name="push_serve_title">Snap ist kurz erreichbar</string>
+    <string name="push_serve_text">Ein gekoppeltes Gerät greift auf freigegebene Dateien zu.</string>
     <string name="drop_wake_contact">%1$s möchte dir etwas senden – tippen zum Empfangen.</string>
     <string name="drop_wake_someone">Jemand in der Nähe möchte dir etwas senden – tippen zum Empfangen.</string>
     <string name="drop_offer_files">möchte dir %1$s senden (%2$s)</string>

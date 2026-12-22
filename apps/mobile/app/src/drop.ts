@@ -227,6 +227,10 @@ export interface BackgroundState {
   push?: boolean;
   /** Name des installierten Push-Verteilers (z. B. ntfy); fehlt, wenn keiner installiert ist. */
   pushDistributor?: string | null;
+  /** „Dateien auch über Push erreichbar“ eingeschaltet (gekoppelte Geräte wecken dieses Gerät). */
+  corePush?: boolean;
+  /** Push-Verteiler für die Erreichbarkeit gekoppelter Geräte (fehlt, wenn keiner installiert ist). */
+  corePushDistributor?: string | null;
 }
 
 export const backgroundState = (): Promise<BackgroundState | null> =>
@@ -260,6 +264,9 @@ export async function setBackground(enabled: boolean, wlan: boolean, who: 'conta
 
 /** Wecken über den Push-Verteiler (UnifiedPush) ein- oder ausschalten. */
 export const setPush = (enabled: boolean) => native()?.setPush?.(enabled);
+
+/** „Dateien auch über Push erreichbar“: gekoppelte Geräte können dieses Gerät wecken. */
+export const setCorePush = (enabled: boolean) => native()?.setCorePush?.(enabled);
 
 /** Popup über anderen Apps ein-/ausschalten (öffnet beim ersten Mal die Systemeinstellung). */
 export const setPopup = (enabled: boolean) => native()?.setPopup?.(enabled);
