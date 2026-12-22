@@ -306,6 +306,18 @@ pub(crate) async fn handle_request(
                 })
                 .map(Response::Office)
         }
+        Request::PushRegister { device, url, wake_key } => {
+            let op = crate::remote_ops::RemoteOp::PushSet { url, wake_key };
+            crate::remote_ops::send_op(inner, &device, op, crate::remote_ops::REPLY_TIMEOUT)
+                .await
+                .map(|(name, _)| Response::Success { message: format!("Push-Adresse bei '{name}' hinterlegt.") })
+        }
+        Request::PushUnregister { device } => {
+            let op = crate::remote_ops::RemoteOp::PushClear {};
+            crate::remote_ops::send_op(inner, &device, op, crate::remote_ops::REPLY_TIMEOUT)
+                .await
+                .map(|(name, _)| Response::Success { message: format!("Push-Adresse bei '{name}' entfernt.") })
+        }
         Request::UploadRuleList => inner.db.upload_rules().map(|rules| Response::UploadRules { rules }),
         Request::UploadRuleRemove { id } => match inner.db.remove_upload_rule(id) {
             Ok(true) => {
@@ -489,6 +501,8 @@ fn request_name(req: &Request) -> Option<&'static str> {
         Request::RemoteLinkList { .. } => "remote.link.list",
         Request::RemoteLinkRevoke { .. } => "remote.link.revoke",
         Request::RemoteOfficeOpen { .. } => "remote.office.open",
+        Request::PushRegister { .. } => "push.register",
+        Request::PushUnregister { .. } => "push.unregister",
     })
 }
 

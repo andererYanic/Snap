@@ -32,6 +32,7 @@ pub mod pairing;
 pub mod pdfsign;
 pub mod photos;
 pub mod pins;
+pub mod push;
 pub mod raw;
 pub mod remote_ops;
 pub mod remote_thumbs;

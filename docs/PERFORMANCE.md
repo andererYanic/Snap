@@ -1133,3 +1133,23 @@ Messung `drop/crates/snap-drop/tests/perf.rs::drop_push` (Release, Loopback):
   Push nie eingeschaltet war. Die Prüfung einer Weck-Nachricht (HMAC über höchstens 3 Epochen) läuft
   ohne den Rust-Kern.
 - Keine GUI-Abfrage ist betroffen; alles läuft in Hintergrundaufgaben.
+
+## Review 69 – Push-Wecken für gekoppelte Geräte, Kern (2026-12-22)
+
+Messung in `core/src/push.rs::tests` und den Integrationstests (`core/tests/push.rs`, Loopback;
+beide laufen unter 0,3 s):
+
+| Vorgang | Zeit |
+|---|---|
+| Push-Adresse prüfen (`PushUrl::parse`) | < 2 µs |
+| Weck-Tag berechnen (HMAC-SHA256 über die Epoche) | < 1 µs |
+| Adresse über `snap/ops/1` hinterlegen (`PushSet`, zwei Daemons) | ~ 2 ms |
+
+- Der Adresstausch nutzt den schon vorhandenen, authentifizierten Ops-Kanal – kein neuer Dienst,
+  kein neuer Endpunkt, keine Dauerverbindung. Die Push-Adresse liegt als Zeile in `push_peers`.
+- Das Wecken vor einem Zugriff läuft nur, wenn eine Adresse hinterlegt ist, und nur, wenn das Gerät
+  nicht schon in den ersten Sekunden erreichbar war. Der HTTP-Client entsteht je Weck-Nachricht neu
+  (feste Adresse, keine Weiterleitung, kurze Zeitgrenzen) und hält keine Verbindung offen.
+- Keine GUI-Abfrage ist betroffen: Der Zugriff auf ein Gerät läuft ohnehin asynchron im Hintergrund;
+  das Wecken verlängert im schlechtesten Fall die Wartezeit (3 s Vorprüfung + bis zu 30 s Aufwachen),
+  blockiert aber keine Oberfläche.

@@ -201,3 +201,10 @@ path = "fuzz_targets/document_id.rs"
 test = false
 doc = false
 bench = false
+
+[[bin]]
+name = "push_url"
+path = "fuzz_targets/push_url.rs"
+test = false
+doc = false
+bench = false

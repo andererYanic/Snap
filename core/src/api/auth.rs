@@ -225,6 +225,9 @@ pub fn required_capability(req: &Request) -> Capability {
         | Request::RemoteLinkRevoke { .. }
         // Office auf einem anderen Gerät (Server) öffnen: nur lokal; das Zielgerät prüft office.open selbst.
         | Request::RemoteOfficeOpen { .. }
+        // Push-Adresse bei einem anderen Gerät hinterlegen/entfernen: nur lokal ausgelöst.
+        | Request::PushRegister { .. }
+        | Request::PushUnregister { .. }
         | Request::SpaceUsage { .. }
         | Request::Duplicates { .. }
         | Request::Timeline { .. }

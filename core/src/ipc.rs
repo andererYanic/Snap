@@ -584,6 +584,17 @@ pub enum Request {
         #[serde(default)]
         write: bool,
     },
+    /// Einem gekoppelten Gerät die eigene Push-Adresse (zum Wecken) hinterlegen, damit es dieses
+    /// Gerät aufwecken kann, wenn die App geschlossen ist. `wake_key`: 32 Byte als 64 Hex-Zeichen.
+    PushRegister {
+        device: String,
+        url: String,
+        wake_key: String,
+    },
+    /// Die bei einem gekoppelten Gerät hinterlegte Push-Adresse wieder entfernen.
+    PushUnregister {
+        device: String,
+    },
     /// Speicheranalyse eines indexierten Ordners (Unterordner, Dateitypen, größte Dateien).
     SpaceUsage {
         path: PathBuf,

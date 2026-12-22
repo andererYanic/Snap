@@ -10,7 +10,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
-const SCHEMA_VERSION: i64 = 18;
+const SCHEMA_VERSION: i64 = 19;
 /// So lange merkt sich ein Gerät, wen es entkoppelt hat (um es der Gegenseite sagen zu können).
 pub const UNPAIRED_KEEP_SECS: i64 = 90 * 24 * 3600;
 
@@ -743,6 +743,21 @@ impl DatabaseManager {
                     expires_at INTEGER NOT NULL
                 );
                 CREATE INDEX IF NOT EXISTS idx_drop_expiry ON drop_expiry(expires_at);
+                ",
+            )?;
+        }
+        if version < 19 {
+            // Migration -> 19: Push-Wecken. Je gekoppeltem Gerät, das wir wecken können, seine
+            // geprüfte Push-Adresse und der gemeinsame Weck-Schlüssel (das Gerät hat sie uns über
+            // die authentifizierte Operation `PushSet` übergeben).
+            conn.execute_batch(
+                "
+                CREATE TABLE IF NOT EXISTS push_peers (
+                    node_id    TEXT PRIMARY KEY,
+                    url        TEXT    NOT NULL,
+                    wake_key   TEXT    NOT NULL,
+                    updated_at INTEGER NOT NULL
+                );
                 ",
             )?;
         }
@@ -2170,6 +2185,33 @@ impl DatabaseManager {
         Ok(())
     }
 
+    /// Push-Adresse + Weck-Schlüssel (hex) eines Geräts hinterlegen, das wir wecken können.
+    /// Das Gerät hat sie uns über die authentifizierte Operation `PushSet` übergeben.
+    pub fn set_push_peer(&self, node_id: &str, url: &str, wake_key: &str, now: i64) -> Result<()> {
+        self.conn().execute(
+            "INSERT INTO push_peers (node_id, url, wake_key, updated_at) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT(node_id) DO UPDATE SET url = excluded.url, wake_key = excluded.wake_key, updated_at = excluded.updated_at",
+            params![node_id, url, wake_key, now],
+        )?;
+        Ok(())
+    }
+
+    /// Hinterlegte Push-Adresse + Weck-Schlüssel (hex) eines Geräts, falls vorhanden.
+    pub fn push_peer(&self, node_id: &str) -> Result<Option<(String, String)>> {
+        Ok(self
+            .read()
+            .query_row("SELECT url, wake_key FROM push_peers WHERE node_id = ?1", params![node_id], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .optional()?)
+    }
+
+    /// Push-Adresse eines Geräts vergessen (`None` beim Setzen über `PushSet`, oder beim Entkoppeln).
+    pub fn clear_push_peer(&self, node_id: &str) -> Result<()> {
+        self.conn().execute("DELETE FROM push_peers WHERE node_id = ?1", params![node_id])?;
+        Ok(())
+    }
+
     pub fn touch_drop_contact(&self, key: &str, now: i64) -> Result<()> {
         self.conn().execute("UPDATE drop_contacts SET last_seen = ?2 WHERE key = ?1", params![key, now])?;
         Ok(())
@@ -2535,6 +2577,7 @@ impl DatabaseManager {
         tx.execute("DELETE FROM ledger_entries WHERE origin = ?1", params![node_id])?;
         tx.execute("DELETE FROM peer_addrs WHERE node_id = ?1", params![node_id])?;
         tx.execute("DELETE FROM device_grants WHERE node_id = ?1", params![node_id])?;
+        tx.execute("DELETE FROM push_peers WHERE node_id = ?1", params![node_id])?;
         tx.execute(
             "UPDATE op_approvals SET state = 'rejected' WHERE node_id = ?1 AND state = 'pending'",
             params![node_id],
@@ -3190,6 +3233,19 @@ mod tests {
         assert!(normalize_hash_prefix("abcde_").is_err());
         assert!(normalize_hash_prefix(&"a".repeat(65)).is_err());
         assert_eq!(normalize_hash_prefix(" ABCDEF ").unwrap(), "abcdef");
+    }
+
+    #[test]
+    fn push_peers_round_trip() {
+        let db = DatabaseManager::open_in_memory().unwrap();
+        assert!(db.push_peer("abc").unwrap().is_none());
+        db.set_push_peer("abc", "https://ntfy.sh/x", &"ab".repeat(32), 100).unwrap();
+        assert_eq!(db.push_peer("abc").unwrap(), Some(("https://ntfy.sh/x".into(), "ab".repeat(32))));
+        // Erneutes Setzen ersetzt (kein Duplikat, PRIMARY KEY).
+        db.set_push_peer("abc", "https://push.example.org/y", &"cd".repeat(32), 200).unwrap();
+        assert_eq!(db.push_peer("abc").unwrap().unwrap().0, "https://push.example.org/y");
+        db.clear_push_peer("abc").unwrap();
+        assert!(db.push_peer("abc").unwrap().is_none());
     }
 
     #[test]
