@@ -358,7 +358,8 @@ pub async fn set_autostart(enabled: bool) -> UiResult<Value> {
         std::fs::write(&file, autostart_entry(&autostart_exec()))
             .map_err(|e| UiError::new("Internal", format!("Autostart nicht einrichtbar: {e}")))?;
     } else if file.exists() {
-        std::fs::remove_file(&file).map_err(|e| UiError::new("Internal", format!("Autostart nicht entfernbar: {e}")))?;
+        std::fs::remove_file(&file)
+            .map_err(|e| UiError::new("Internal", format!("Autostart nicht entfernbar: {e}")))?;
     }
     Ok(serde_json::json!({ "enabled": enabled }))
 }
