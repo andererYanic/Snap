@@ -426,6 +426,7 @@ export function SettingsPage({ notify }: { notify: Notify }) {
         </div>
       </section>
       <FontPanel notify={notify} />
+      <AutostartPanel notify={notify} />
       <section className="panel">
         <h2>{t("Grenzen und Regeln")}</h2>
         <p className="muted">{t("Änderungen wirken sofort, ohne Neustart. „Standard“ setzt den Wert aus der Konfiguration zurück.")}</p>
@@ -474,6 +475,33 @@ function FontPanel({ notify }: { notify: Notify }) {
         <button className="btn" disabled={!name} onClick={reset}>{t("Zurück zu Inconsolata")}</button>
       </div>
       <p className="muted small">{t("TrueType- oder OpenType-Datei (.ttf, .otf), höchstens 16 MB.")}</p>
+    </section>
+  );
+}
+
+function AutostartPanel({ notify }: { notify: Notify }) {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    api.autostartState().then((r) => setOn(r.enabled)).catch(() => setOn(null));
+  }, []);
+  const toggle = (v: boolean) =>
+    api
+      .setAutostart(v)
+      .then((r) => {
+        setOn(r.enabled);
+        notify({ text: v ? t("Der Dienst startet jetzt bei der Anmeldung.") : t("Autostart des Dienstes ausgeschaltet.") });
+      })
+      .catch(fail(notify));
+  return (
+    <section className="panel">
+      <h2>{t("Dienst automatisch starten")}</h2>
+      <div className="line">
+        <label className="grow">
+          <input type="checkbox" checked={!!on} disabled={on === null} onChange={(e) => toggle(e.target.checked)} />{" "}
+          {t("Snap-Dienst bei der Anmeldung starten")}
+        </label>
+      </div>
+      <p className="muted small">{t("Legt einen Autostart-Eintrag an, damit der Hintergrunddienst (Abgleich mit deinen Geräten, Erreichbarkeit) nach dem Anmelden läuft – ohne das Fenster zu öffnen.")}</p>
     </section>
   );
 }

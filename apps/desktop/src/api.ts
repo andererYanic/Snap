@@ -117,6 +117,10 @@ export const api = {
   ringStop: () => invoke<unknown>("ring_stop"),
   clipboardPending: () => invoke<{ name: string | null; text: string | null }>("clipboard_pending"),
   startDaemon: () => invoke<void>("start_daemon"),
+  /** Startet der Dienst bei der Anmeldung? */
+  autostartState: () => invoke<{ enabled: boolean }>("autostart_state"),
+  /** Autostart des Dienstes bei der Anmeldung ein-/ausschalten. */
+  setAutostart: (enabled: boolean) => invoke<{ enabled: boolean }>("set_autostart", { enabled }),
   /** Ordner im Katalog eines gekoppelten Geräts (`share = null`: Wurzel). */
   remoteDir: (device: string, share: string | null, dir: string, after: string | null) =>
     invoke<RemoteDirPage>("remote_dir", { device, share, dir, after }),

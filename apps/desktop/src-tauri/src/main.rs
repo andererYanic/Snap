@@ -114,6 +114,8 @@ fn main() {
             commands::trash_empty,
             commands::open_path,
             commands::start_daemon,
+            commands::autostart_state,
+            commands::set_autostart,
             commands::places,
             commands::set_language,
             commands::devices,

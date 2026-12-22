@@ -3,6 +3,11 @@
   "locale": "en-GB",
   "strings": {
     " · Passwort": " · password",
+    "Dienst automatisch starten": "Start service automatically",
+    "Snap-Dienst bei der Anmeldung starten": "Start the Snap service at login",
+    "Der Dienst startet jetzt bei der Anmeldung.": "The service now starts at login.",
+    "Autostart des Dienstes ausgeschaltet.": "Service autostart turned off.",
+    "Legt einen Autostart-Eintrag an, damit der Hintergrunddienst (Abgleich mit deinen Geräten, Erreichbarkeit) nach dem Anmelden läuft – ohne das Fenster zu öffnen.": "Adds an autostart entry so the background service (syncing with your devices, reachability) runs after login — without opening the window.",
     "Dateien auch über Push erreichbar": "Files reachable via push too",
     "Gekoppelte Geräte wecken dein Handy über {app}, wenn Snap geschlossen ist, und greifen dann auf freigegebene Ordner zu. Jedes Gerät bekommt eine eigene Adresse; der Push-Dienst sieht nur einen wechselnden Zufallswert. Kein Google.": "Paired devices wake your phone via {app} when Snap is closed and then access shared folders. Each device gets its own address; the push service only sees a rotating random value. No Google.",
     "Zum Anlegen zuerst eine Freigabe öffnen": "Open a share first to create folders",
