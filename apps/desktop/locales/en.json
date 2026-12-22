@@ -3,6 +3,9 @@
   "locale": "en-GB",
   "strings": {
     " · Passwort": " · password",
+    "Als PDF speichern": "Save as PDF",
+    "PDF gespeichert.": "PDF saved.",
+    "PDF konnte nicht erstellt werden.": "The PDF could not be created.",
     "Dienst automatisch starten": "Start service automatically",
     "Snap-Dienst bei der Anmeldung starten": "Start the Snap service at login",
     "Der Dienst startet jetzt bei der Anmeldung.": "The service now starts at login.",

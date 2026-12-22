@@ -121,6 +121,12 @@ export const api = {
   autostartState: () => invoke<{ enabled: boolean }>("autostart_state"),
   /** Autostart des Dienstes bei der Anmeldung ein-/ausschalten. */
   setAutostart: (enabled: boolean) => invoke<{ enabled: boolean }>("set_autostart", { enabled }),
+  /** Lokal gespeicherte Rechnungsdaten lesen (Stammdaten/Entwurf); fehlt: null. */
+  invoiceGet: <T>(key: string) => invoke<T | null>("invoice_get", { key }),
+  /** Rechnungsdaten lokal speichern (nur auf diesem Gerät). */
+  invoiceSet: (key: string, value: unknown) => invoke<void>("invoice_set", { key, value }),
+  /** Fertiges PDF über einen Speichern-Dialog ablegen. */
+  savePdf: (bytes: number[], name: string) => invoke<{ saved: boolean }>("save_pdf", { bytes, name }),
   /** Ordner im Katalog eines gekoppelten Geräts (`share = null`: Wurzel). */
   remoteDir: (device: string, share: string | null, dir: string, after: string | null) =>
     invoke<RemoteDirPage>("remote_dir", { device, share, dir, after }),
