@@ -128,17 +128,22 @@ export default function Invoices({
       return;
     }
     setBusy(true);
+    // Schritt für Schritt, damit eine Fehlermeldung sagt, woran es lag (statt pauschal).
+    let step = t('PDF erzeugen');
     try {
       const b64 = await buildInvoicePdfBase64(data);
+      step = t('PDF speichern');
       const nr = (data.nummer || 'Rechnung').replace(/[^0-9A-Za-z_-]/g, '-');
       const path = await core.writeCacheFile(`Rechnung-${nr}.pdf`, b64);
       // Zuletzt genutzte Nummer merken, damit die nächste Rechnung hochzählt.
       const p = { ...profileRef.current, lastNummer: data.nummer };
       profileRef.current = p;
       core.setPref(PROFILE_KEY, JSON.stringify(p));
+      step = t('PDF teilen');
       await core.shareFiles([path]);
-    } catch {
-      notify(t('Das PDF konnte nicht erstellt werden.'));
+    } catch (e: any) {
+      const why = String(e?.message ?? e ?? '').slice(0, 160);
+      notify(t('Das PDF konnte nicht erstellt werden ({step}): {why}', { step, why }));
     } finally {
       setBusy(false);
     }

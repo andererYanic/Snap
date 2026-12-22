@@ -4,4 +4,6 @@
     <external-path name="speicher" path="." />
     <!-- SD-Karten und weitere Speicher unter /storage -->
     <root-path name="weitere" path="storage" />
+    <!-- Erzeugte Rechnungs-PDFs (interner Cache, nur dieser Unterordner; nur per Teilen-Freigabe) -->
+    <cache-path name="rechnungen" path="rechnungen/" />
 </paths>
