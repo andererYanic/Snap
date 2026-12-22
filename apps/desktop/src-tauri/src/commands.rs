@@ -293,6 +293,76 @@ pub async fn start_daemon(d: State<'_, Daemon>) -> UiResult<()> {
     Err(UiError::new("DaemonDown", "Der Snap-Dienst startet nicht. Details: space-daemon start im Terminal."))
 }
 
+// ---------------------------------------------------------------- Autostart des Dienstes
+
+/// Ordner für Autostart-Einträge (XDG). In Flatpak der echte Host-Ordner (`$HOME/.config`), weil
+/// die Anmeldung des Nutzers dort liest – `--filesystem=host` macht ihn beschreibbar.
+fn autostart_dir() -> UiResult<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from).ok_or_else(|| UiError::new("Internal", "Kein HOME."))?;
+    let base = if std::env::var_os("FLATPAK_ID").is_some() {
+        home.join(".config")
+    } else {
+        std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| home.join(".config"))
+    };
+    Ok(base.join("autostart"))
+}
+
+fn autostart_file() -> UiResult<PathBuf> {
+    Ok(autostart_dir()?.join("snap-daemon.desktop"))
+}
+
+/// Befehl, der den Dienst bei der Anmeldung startet: in Flatpak eine eigene Instanz über den
+/// Host-`flatpak`-Befehl, sonst der mitgelieferte `space-daemon` (oder aus dem PATH).
+fn autostart_exec() -> String {
+    if let Ok(id) = std::env::var("FLATPAK_ID") {
+        format!("flatpak run --command=space-daemon {id} start")
+    } else {
+        let bin = std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(|d| d.join("space-daemon")))
+            .filter(|p| p.is_file())
+            .map(|p| p.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "space-daemon".into());
+        format!("{bin} start")
+    }
+}
+
+fn autostart_entry(exec: &str) -> String {
+    format!(
+        "[Desktop Entry]\n\
+         Type=Application\n\
+         Name=Snap-Dienst\n\
+         Comment=Startet den Snap-Hintergrunddienst bei der Anmeldung\n\
+         Exec={exec}\n\
+         Icon=de.snap.desktop\n\
+         Terminal=false\n\
+         NoDisplay=true\n\
+         X-GNOME-Autostart-enabled=true\n",
+    )
+}
+
+/// Startet der Dienst bei der Anmeldung? (Autostart-Eintrag vorhanden)
+#[tauri::command]
+pub async fn autostart_state() -> UiResult<Value> {
+    Ok(serde_json::json!({ "enabled": autostart_file()?.is_file() }))
+}
+
+/// Autostart des Dienstes bei der Anmeldung ein- oder ausschalten (XDG-Autostart-Eintrag).
+#[tauri::command]
+pub async fn set_autostart(enabled: bool) -> UiResult<Value> {
+    let file = autostart_file()?;
+    if enabled {
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| UiError::new("Internal", format!("Autostart-Ordner: {e}")))?;
+        }
+        std::fs::write(&file, autostart_entry(&autostart_exec()))
+            .map_err(|e| UiError::new("Internal", format!("Autostart nicht einrichtbar: {e}")))?;
+    } else if file.exists() {
+        std::fs::remove_file(&file).map_err(|e| UiError::new("Internal", format!("Autostart nicht entfernbar: {e}")))?;
+    }
+    Ok(serde_json::json!({ "enabled": enabled }))
+}
+
 /// Startet `space-daemon start` als eigene Flatpak-Instanz. Die Anzeige-Variablen werden
 /// mitgegeben, weil die neue Instanz die Umgebung des Portals erbt (für den Abgleich der
 /// Zwischenablage). Ohne `--watch-bus`: der Dienst überlebt das Fenster.
