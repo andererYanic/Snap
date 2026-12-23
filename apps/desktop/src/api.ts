@@ -100,6 +100,15 @@ export interface MediaInfo {
   album?: string;
 }
 
+export interface AuditEntry {
+  ts: number;
+  node_id: string;
+  operation: string;
+  target: string | null;
+  allowed: boolean;
+  detail: string | null;
+}
+
 export const api = {
   places: () => invoke<Place[]>("places"),
   listDir: (path: string, showHidden: boolean, offset = 0) =>
@@ -273,6 +282,7 @@ export interface Setting { key: string; value: number; default: number; overridd
 
 export const api3 = {
   devices: () => invoke<{ devices: Device[] }>("devices"),
+  audit: (limit: number) => invoke<{ entries: AuditEntry[] }>("audit", { limit }),
   peers: () => invoke<{ peers: Peer[] }>("peers"),
   pairInvite: () => invoke<{ code: string; expires_at: number }>("pair_invite"),
   pairInviteWait: () => invoke<{ device: Device }>("pair_invite_wait"),

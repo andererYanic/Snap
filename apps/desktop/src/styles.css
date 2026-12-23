@@ -484,3 +484,7 @@ label { display: inline-flex; align-items: center; gap: 6px; margin-right: 18px;
 /* Text-Schaltfläche, die wie ein Link aussieht (z. B. „Zuletzt verwendet“). */
 .linkbtn { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
 .linkbtn:hover { text-decoration: underline; }
+
+/* Kleines Etikett, z. B. „abgelehnt“ in der Aktivität. */
+.tag { font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--layer-hover); color: var(--text-2); }
+.tag.danger { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }
