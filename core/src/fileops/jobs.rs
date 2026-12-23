@@ -57,6 +57,12 @@ pub enum FileOp {
         name: String,
         kind: super::office::OfficeKind,
     },
+    /// Verknüpfung (symbolischer Link) anlegen. Nur lokal (keine Fern-Operation).
+    CreateSymlink {
+        parent: PathBuf,
+        name: String,
+        target: PathBuf,
+    },
     /// In den Papierkorb (wiederherstellbar).
     Trash {
         paths: Vec<PathBuf>,
@@ -105,6 +111,7 @@ impl FileOp {
             FileOp::Mkdir { name, .. } => format!("Ordner '{name}' anlegen"),
             FileOp::CreateFile { name, .. } => format!("Datei '{name}' anlegen"),
             FileOp::CreateOffice { name, .. } => format!("Datei '{name}' anlegen"),
+            FileOp::CreateSymlink { name, .. } => format!("Verknüpfung '{name}' anlegen"),
             FileOp::Trash { paths } => format!("{} Einträge in den Papierkorb", paths.len()),
             FileOp::Delete { paths } => format!("{} Einträge endgültig löschen", paths.len()),
             FileOp::Compress { sources, .. } => format!("{} Einträge packen", sources.len()),
@@ -184,6 +191,8 @@ enum Undo {
     TrashCopies(Vec<PathBuf>),
     /// Angelegten (leeren) Ordner entfernen.
     RemoveDir(PathBuf),
+    /// Angelegte Datei/Verknüpfung entfernen (ohne dem Symlink zu folgen).
+    RemoveFile(PathBuf),
     /// Ersetzte Datei: neue Fassung in den Papierkorb, Original zurückholen.
     ReplaceBack { path: PathBuf, original: String },
 }
@@ -263,6 +272,12 @@ impl FileJobs {
                 let created = super::office::create_office(parent, name, *kind)?;
                 out.done = vec![Done { from: created.clone(), to: created.clone() }];
                 Some(Undo::TrashCopies(vec![created]))
+            }
+            FileOp::CreateSymlink { parent, name, target } => {
+                let created = ops::create_symlink(parent, name, target)?;
+                out.done = vec![Done { from: created.clone(), to: created.clone() }];
+                // Rückgängig: nur den Link entfernen (remove_file folgt dem Symlink nicht).
+                Some(Undo::RemoveFile(created))
             }
             FileOp::Trash { paths } => {
                 p.total_files.store(paths.len() as u64, Ordering::Relaxed);
@@ -392,6 +407,11 @@ impl FileJobs {
                     api_bail!(InvalidInput, "{} ist nicht mehr leer und bleibt bestehen.", dir.display());
                 }
                 dirs.extend(dir.parent().map(Path::to_path_buf));
+            }
+            Undo::RemoveFile(path) => {
+                // Entfernt die Verknüpfung selbst; dem Ziel geschieht nichts.
+                let _ = std::fs::remove_file(&path);
+                dirs.extend(path.parent().map(Path::to_path_buf));
             }
         }
         Ok((label, dirs))

@@ -115,6 +115,7 @@ export const api = {
   mkdir: (parent: string, name: string) => invoke<{ job: number }>("mkdir", { parent, name }),
   createFile: (parent: string, name: string) => invoke<{ job: number }>("create_file", { parent, name }),
   newOffice: (parent: string, name: string, kind: "docx" | "xlsx" | "pptx") => invoke<{ job: number }>("new_office", { parent, name, kind }),
+  createSymlink: (parent: string, name: string, target: string) => invoke<{ job: number }>("create_symlink", { parent, name, target }),
   trash: (items: string[]) => invoke<{ job: number }>("trash", { items }),
   deletePermanently: (items: string[]) => invoke<{ job: number }>("delete_permanently", { items }),
   undo: () => invoke<{ message: string }>("undo"),

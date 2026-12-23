@@ -108,6 +108,7 @@ fn main() {
             commands::mkdir,
             commands::create_file,
             commands::new_office,
+            commands::create_symlink,
             commands::trash,
             commands::undo,
             commands::trash_restore,
