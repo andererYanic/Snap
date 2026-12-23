@@ -7,7 +7,7 @@ import {
 } from "./api";
 import type { Clipboard, Tab, Toast } from "./App";
 import { FileGlyph, Icon } from "./icons";
-import { LinkDialog, VersionsDialog } from "./Tools";
+import { DetailsDialog, LinkDialog, VersionsDialog } from "./Tools";
 import { DropSendDialog } from "./Drop";
 import * as places from "./places";
 
@@ -81,6 +81,7 @@ export default function Explorer({ tab, home, event, clip, setClip, notify, navi
   const [dropOver, setDropOver] = useState(false);
   const [linking, setLinking] = useState<string | null>(null);
   const [versionsOf, setVersionsOf] = useState<string | null>(null);
+  const [detailsOf, setDetailsOf] = useState<Item | null>(null);
   const [dropping, setDropping] = useState<string[] | null>(null);
   const viewRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -568,6 +569,7 @@ export default function Explorer({ tab, home, event, clip, setClip, notify, navi
               <button onClick={() => setDropping(selected.map((i) => i.path))}><Icon.nearby /> {t("In der Nähe senden …")}</button>
               {!menu.on.dir && selected.length === 1 && <button onClick={() => setLinking(menu.on!.path)}><Icon.link /> {t("Link erstellen …")}</button>}
               {!menu.on.dir && !isTrash && selected.length === 1 && <button onClick={() => setVersionsOf(menu.on!.path)}><Icon.clock /> {t("Frühere Versionen …")}</button>}
+              {!isTrash && selected.length === 1 && <button onClick={() => setDetailsOf(menu.on)}><Icon.eye /> {t("Details …")}</button>}
               {menu.on.dir && selected.length === 1 && <button onClick={() => openTab("storage", menu.on!.path)}><Icon.chart /> {t("Speicher analysieren")}</button>}
               <hr />
               <button onClick={() => trash(selected)}><Icon.trash /> {t("In den Papierkorb")} <span className="key">{t("Entf")}</span></button>
@@ -593,6 +595,7 @@ export default function Explorer({ tab, home, event, clip, setClip, notify, navi
 
       {linking && createPortal(<LinkDialog path={linking} notify={notify} onClose={() => setLinking(null)} />, document.body)}
       {versionsOf && createPortal(<VersionsDialog path={versionsOf} notify={notify} onClose={() => setVersionsOf(null)} />, document.body)}
+      {detailsOf && createPortal(<DetailsDialog item={detailsOf} onClose={() => setDetailsOf(null)} />, document.body)}
       {dropping && createPortal(<DropSendDialog paths={dropping} notify={notify} onClose={() => setDropping(null)} />, document.body)}
 
       {preview && createPortal(
