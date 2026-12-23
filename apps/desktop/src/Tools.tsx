@@ -2,7 +2,7 @@
 // Cloudflare-Worker; Erstellen bestätigt der Nutzer zusätzlich im nativen Dialog (commands.rs).
 import { t } from "./i18n";
 import { useCallback, useEffect, useState } from "react";
-import { api3, api5, baseName, errorText, formatDate, humanSize, isCancelled, parentOf, type DuplicateReport, type FileVersion, type LinkInfo, type SpaceUsage } from "./api";
+import { api, api3, api5, baseName, errorText, formatDate, humanSize, isCancelled, parentOf, type DuplicateReport, type FileVersion, type LinkInfo, type MediaInfo, type SpaceUsage } from "./api";
 import type { Toast } from "./App";
 import { Icon } from "./icons";
 
@@ -199,6 +199,61 @@ export function VersionsDialog({ path, notify, onClose }: { path: string; notify
         )}
         <div className="line">
           <span className="muted small grow">{t("Eine Kopie wird neben der Datei abgelegt; die aktuelle Datei bleibt unverändert.")}</span>
+          <button className="btn primary" onClick={onClose}>{t("Schließen")}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// Datei-Details (wie Google Drive „Infos ▸ Details“): Name, Pfad, Typ, Größe, Datum und – bei
+// Mediendateien – Maße, Dauer, Kamera, Aufnahmezeit, Ort. Nur lesen, nichts wird verändert.
+function row(label: string, value: string) {
+  return (
+    <div className="line setting" key={label}>
+      <span className="muted small" style={{ minWidth: 120 }}>{label}</span>
+      <span className="grow" style={{ userSelect: "text", wordBreak: "break-all" }}>{value}</span>
+    </div>
+  );
+}
+
+function duration(secs: number): string {
+  const s = Math.round(secs);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = s % 60;
+  const p2 = (n: number) => String(n).padStart(2, "0");
+  return h > 0 ? `${h}:${p2(m)}:${p2(r)}` : `${m}:${p2(r)}`;
+}
+
+export function DetailsDialog({ item, onClose }: { item: { path: string; name: string; dir: boolean; size: number; mtime: number }; onClose: () => void }) {
+  const [media, setMedia] = useState<MediaInfo | null>(null);
+  useEffect(() => {
+    if (item.dir) return;
+    api.metadata(item.path).then(setMedia).catch(() => {});
+  }, [item.path, item.dir]);
+  const ext = !item.dir && item.name.includes(".") ? item.name.slice(item.name.lastIndexOf(".") + 1).toUpperCase() : null;
+  return (
+    <div className="overlay dim" onClick={onClose} onKeyDown={(e) => e.key === "Escape" && onClose()} tabIndex={-1}>
+      <div className="dialog" onClick={(e) => e.stopPropagation()}>
+        <h2>{t("Details")}</h2>
+        <p className="strong">{item.name}</p>
+        <div className="list">
+          {row(t("Typ"), item.dir ? t("Ordner") : media?.mime || (ext ? t("{ext}-Datei", { ext }) : t("Datei")))}
+          {!item.dir && row(t("Größe"), humanSize(item.size))}
+          {row(t("Geändert"), formatDate(item.mtime))}
+          {media?.width && media?.height ? row(t("Maße"), `${media.width} × ${media.height}`) : null}
+          {media?.duration_secs ? row(t("Dauer"), duration(media.duration_secs)) : null}
+          {media?.taken_at ? row(t("Aufgenommen"), media.taken_at) : null}
+          {media?.camera ? row(t("Kamera"), media.camera) : null}
+          {media?.gps ? row(t("Ort"), `${media.gps.lat.toFixed(5)}, ${media.gps.lon.toFixed(5)}`) : null}
+          {media?.title ? row(t("Titel"), media.title) : null}
+          {media?.artist ? row(t("Interpret"), media.artist) : null}
+          {media?.album ? row(t("Album"), media.album) : null}
+          {row(t("Pfad"), item.path)}
+        </div>
+        <div className="line">
+          <span className="grow" />
           <button className="btn primary" onClick={onClose}>{t("Schließen")}</button>
         </div>
       </div>

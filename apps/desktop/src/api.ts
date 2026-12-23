@@ -84,6 +84,22 @@ export function isCancelled(e: unknown): boolean {
   return !!e && typeof e === "object" && (e as UiError).code === "Cancelled";
 }
 
+export interface MediaInfo {
+  kind?: string;
+  mime?: string;
+  size: number;
+  width?: number;
+  height?: number;
+  taken_at?: string;
+  camera?: string;
+  orientation?: number;
+  gps?: { lat: number; lon: number };
+  duration_secs?: number;
+  title?: string;
+  artist?: string;
+  album?: string;
+}
+
 export const api = {
   places: () => invoke<Place[]>("places"),
   listDir: (path: string, showHidden: boolean, offset = 0) =>
@@ -92,7 +108,7 @@ export const api = {
     invoke<{ hits: SearchHit[] }>("search", { query, includeHidden }),
   contentSearch: (query: string) =>
     invoke<{ hits: { path: string; name: string; size: number; mtime: number; snippet: string }[] }>("content_search", { query }),
-  metadata: (path: string) => invoke<Record<string, unknown>>("metadata", { path }),
+  metadata: (path: string) => invoke<MediaInfo>("metadata", { path }),
   copy: (sources: string[], dest: string) => invoke<{ job: number }>("copy_items", { sources, dest }),
   move: (sources: string[], dest: string) => invoke<{ job: number }>("move_items", { sources, dest }),
   rename: (path: string, newName: string) => invoke<{ job: number }>("rename", { path, newName }),
