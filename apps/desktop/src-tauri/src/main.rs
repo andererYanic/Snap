@@ -126,6 +126,7 @@ fn main() {
             commands::places,
             commands::set_language,
             commands::devices,
+            commands::audit,
             commands::peers,
             commands::pair_invite,
             commands::pair_invite_wait,

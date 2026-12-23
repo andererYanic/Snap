@@ -542,6 +542,12 @@ pub async fn devices(d: State<'_, Daemon>) -> UiResult<Value> {
     d.request(Request::PairList).await
 }
 
+/// Audit-Log (Operationen fremder Geräte, neueste zuerst).
+#[tauri::command]
+pub async fn audit(d: State<'_, Daemon>, limit: u32) -> UiResult<Value> {
+    d.request(Request::Audit { limit }).await
+}
+
 #[tauri::command]
 pub async fn peers(d: State<'_, Daemon>) -> UiResult<Value> {
     d.request(Request::Peers).await
