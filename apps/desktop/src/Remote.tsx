@@ -41,6 +41,7 @@ export function RemoteExplorer({ path, deviceName, navigate, notify }: {
   const [reloadKey, setReloadKey] = useState(0);
   const [clip, setClip] = useState<{ mode: "copy" | "cut"; share: string; paths: string[] } | null>(null);
   const [details, setDetails] = useState<Row | null>(null);
+  const [linkOf, setLinkOf] = useState<Row | null>(null);
   const gen = useRef(0);
   const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
@@ -233,6 +234,9 @@ export function RemoteExplorer({ path, deviceName, navigate, notify }: {
     share && void runRemote(api.remoteCopy(device, share, [relOf(row)], curDir), t("Kopie wird auf {device} erstellt.", { device: deviceName }));
   const purgeRow = (row: Row) =>
     share && void runRemote(api.remotePurge(device, share, [relOf(row)]), t("Auf {device} endgültig gelöscht.", { device: deviceName }));
+  // Neue Datei direkt auf dem Server: lokal leer erzeugen und hochladen (Kern vergibt „(2)“ bei Namensgleichheit).
+  const createNew = (kind: "txt" | "docx" | "xlsx" | "pptx", name: string) =>
+    share && void runRemote(api.createOnDevice(device, share, curDir, name, kind), t("„{name}“ wird auf {device} angelegt.", { name, device: deviceName }));
 
   const crumbs = [deviceName, ...trail];
   return (
@@ -376,6 +380,7 @@ export function RemoteExplorer({ path, deviceName, navigate, notify }: {
                   <button onClick={() => toClip("cut", menu.on!)}><Icon.cut /> {t("Ausschneiden")}</button>
                   <button onClick={() => duplicate(menu.on!)}><Icon.copy /> {t("Kopie erstellen")}</button>
                   {clip && clip.share === share && <button onClick={paste}><Icon.paste /> {t("Einfügen")}</button>}
+                  {menu.on.kind === "file" && <button onClick={() => setLinkOf(menu.on)}><Icon.link /> {t("Link erstellen …")}</button>}
                   <button onClick={() => setDetails(menu.on)}><Icon.eye /> {t("Details …")}</button>
                   <hr />
                   <button onClick={() => void trashRow(menu.on!)}><Icon.trash /> {t("In den Papierkorb")}</button>
@@ -388,6 +393,10 @@ export function RemoteExplorer({ path, deviceName, navigate, notify }: {
               <button onClick={() => setNaming({ mode: "mkdir", path: curDir, initial: t("Neuer Ordner") })}>
                 <Icon.newfolder /> {t("Neuer Ordner")}
               </button>
+              <button onClick={() => createNew("txt", `${t("Neue Textdatei")}.txt`)}><Icon.documents /> {t("Neue Textdatei")}</button>
+              <button onClick={() => createNew("docx", `${t("Neues Dokument")}.docx`)}><Icon.documents /> {t("Neues Dokument (Word)")}</button>
+              <button onClick={() => createNew("xlsx", `${t("Neue Tabelle")}.xlsx`)}><Icon.documents /> {t("Neue Tabelle (Excel)")}</button>
+              <button onClick={() => createNew("pptx", `${t("Neue Präsentation")}.pptx`)}><Icon.documents /> {t("Neue Präsentation (PowerPoint)")}</button>
               {clip && share && clip.share === share && <button onClick={paste}><Icon.paste /> {t("Einfügen")}</button>}
             </>
           )}
@@ -413,6 +422,18 @@ export function RemoteExplorer({ path, deviceName, navigate, notify }: {
             <div className="line"><span className="grow" /><button className="btn primary" onClick={() => setDetails(null)}>{t("Schließen")}</button></div>
           </div>
         </div>,
+        document.body,
+      )}
+
+      {linkOf && share && createPortal(
+        <RemoteLinkDialog
+          device={device}
+          share={share}
+          path={relOf(linkOf)}
+          name={linkOf.kind === "dir" ? linkOf.name : linkOf.item.name}
+          notify={notify}
+          onClose={() => setLinkOf(null)}
+        />,
         document.body,
       )}
 
@@ -457,6 +478,68 @@ function NameDialog({ title, initial, submitLabel, onSubmit, onClose }: {
           <button className="btn" onClick={onClose}>{t("Abbrechen")}</button>
           <button className="btn primary" disabled={!value.trim()} onClick={() => onSubmit(value)}>{submitLabel}</button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+// Öffentlichen Freigabe-Link für eine Serverdatei erstellen (Dialog wie lokal; das Zielgerät
+// erzeugt den Link mit seinen eigenen Zugangsdaten).
+function RemoteLinkDialog({ device, share, path, name, notify, onClose }: {
+  device: string;
+  share: string;
+  path: string;
+  name: string;
+  notify: (text: string, error?: boolean) => void;
+  onClose: () => void;
+}) {
+  const [days, setDays] = useState("7");
+  const [max, setMax] = useState("");
+  const [pw, setPw] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [url, setUrl] = useState<string | null>(null);
+  const d = Number(days);
+  const m = max.trim() === "" ? null : Number(max);
+  const valid = Number.isInteger(d) && d >= 1 && d <= 365 && (m === null || (Number.isInteger(m) && m >= 1 && m <= 10000)) && (pw === "" || pw.length >= 8);
+  const create = () => {
+    setBusy(true);
+    api
+      .remoteLinkCreate(device, share, path, d, m, pw || null)
+      .then((l) => {
+        setUrl(l.url);
+        navigator.clipboard?.writeText(l.url).catch(() => {});
+        notify(t("Link erstellt und kopiert."));
+      })
+      .catch((e) => { if (!isCancelled(e)) notify(errorText(e), true); })
+      .finally(() => setBusy(false));
+  };
+  return (
+    <div className="overlay dim" onClick={onClose} onKeyDown={(e) => e.key === "Escape" && onClose()} tabIndex={-1}>
+      <div className="dialog" onClick={(e) => e.stopPropagation()}>
+        <h2>{t("Link erstellen")}</h2>
+        <p className="strong">{name}</p>
+        {url ? (
+          <>
+            <input className="field" readOnly value={url} onFocus={(e) => e.target.select()} />
+            <div className="line">
+              <span className="muted small grow">{t("Der Link wurde kopiert. Wer ihn hat, kann die Datei herunterladen.")}</span>
+              <button className="btn primary" onClick={onClose}>{t("Fertig")}</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="form">
+              <label>{t("Gültig (Tage)")}<input className="field num" value={days} onChange={(e) => setDays(e.target.value)} /></label>
+              <label>{t("Höchstens Downloads (leer = unbegrenzt)")}<input className="field num" value={max} onChange={(e) => setMax(e.target.value)} /></label>
+              <label>{t("Passwort (optional, mindestens 8 Zeichen)")}<input className="field" type="password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" /></label>
+            </div>
+            <div className="line">
+              <span className="grow" />
+              <button className="btn" onClick={onClose}>{t("Abbrechen")}</button>
+              <button className="btn primary" disabled={!valid || busy} onClick={create}>{busy ? t("Erstellt …") : t("Erstellen")}</button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

@@ -988,6 +988,8 @@
     "Auf Gerät verschieben (Original nach Upload in den Papierkorb) …": "Move to device (original to trash after upload) …",
     "Hochgeladen – das lokale Original ist in den Papierkorb gewandert.": "Uploaded – the local original has been moved to trash.",
     "Upload fehlgeschlagen – das lokale Original bleibt erhalten.": "Upload failed – the local original is kept.",
-    "{n} Datei(en) werden verschoben – das Original wird erst nach fertigem Upload lokal gelöscht.": "Moving {n} file(s) – the original is deleted locally only after the upload completes."
+    "{n} Datei(en) werden verschoben – das Original wird erst nach fertigem Upload lokal gelöscht.": "Moving {n} file(s) – the original is deleted locally only after the upload completes.",
+    "Erstellt …": "Creating …",
+    "„{name}“ wird auf {device} angelegt.": "Creating “{name}” on {device}."
   }
 }

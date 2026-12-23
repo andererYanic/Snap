@@ -1273,6 +1273,59 @@ pub async fn remote_rename(
         .await
 }
 
+/// Öffentlichen Freigabe-Link für eine Serverdatei erstellen (das Zielgerät verschlüsselt und lädt
+/// hoch; zurück kommt nur der fertige Link). Rechte dort: `link.create` + `files.read`.
+#[tauri::command]
+pub async fn remote_link_create(
+    d: State<'_, Daemon>,
+    device: String,
+    share: String,
+    path: String,
+    days: Option<u32>,
+    max_downloads: Option<u32>,
+    password: Option<String>,
+) -> UiResult<Value> {
+    if device.len() > 128 || share.len() > 255 || path.is_empty() || path.len() > 4096 {
+        return Err(UiError::new("InvalidInput", "Ungültige Angabe."));
+    }
+    d.request(Request::RemoteLinkCreate { device, share, path, days, max_downloads, password }).await
+}
+
+/// Leere Datei/Office-Datei direkt auf einem Gerät anlegen: lokal im Zwischenspeicher erzeugen und
+/// per Upload in die Freigabe hochladen (das Zielgerät zieht den Inhalt). kind: "txt"|"docx"|"xlsx"|"pptx".
+#[tauri::command]
+pub async fn create_on_device(
+    d: State<'_, Daemon>,
+    device: String,
+    share: String,
+    dest_dir: String,
+    name: String,
+    kind: String,
+) -> UiResult<Value> {
+    use space_core::fileops::office::OfficeKind;
+    if device.len() > 128 || share.len() > 255 || dest_dir.len() > 4096 || name.is_empty() || name.len() > 255 {
+        return Err(UiError::new("InvalidInput", "Ungültige Angabe."));
+    }
+    let dir = std::env::temp_dir().join("snap-neu");
+    std::fs::create_dir_all(&dir).map_err(|e| UiError::new("Internal", e.to_string()))?;
+    // Eindeutiger Zwischenpfad, damit parallele Anlagen sich nicht ins Gehege kommen.
+    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let scratch = dir.join(format!("{stamp}"));
+    std::fs::create_dir_all(&scratch).map_err(|e| UiError::new("Internal", e.to_string()))?;
+    let made = match kind.as_str() {
+        "txt" => space_core::fileops::ops::create_file(&scratch, &name)
+            .map_err(|e| UiError::new("InvalidInput", e.to_string()))?,
+        "docx" => space_core::fileops::office::create_office(&scratch, &name, OfficeKind::Docx)
+            .map_err(|e| UiError::new("InvalidInput", e.to_string()))?,
+        "xlsx" => space_core::fileops::office::create_office(&scratch, &name, OfficeKind::Xlsx)
+            .map_err(|e| UiError::new("InvalidInput", e.to_string()))?,
+        "pptx" => space_core::fileops::office::create_office(&scratch, &name, OfficeKind::Pptx)
+            .map_err(|e| UiError::new("InvalidInput", e.to_string()))?,
+        _ => return Err(UiError::new("InvalidInput", "Unbekanntes Format.")),
+    };
+    d.request(Request::Upload { device, share, dest_dir, path: made }).await
+}
+
 /// Dateien/Ordner auf einem Gerät innerhalb der Freigabe kopieren (Recht `files.write` dort).
 /// Zielordner leer = Freigabe-Wurzel. Kopie in denselben Ordner → der Kern vergibt „Name (2)“.
 #[tauri::command]
