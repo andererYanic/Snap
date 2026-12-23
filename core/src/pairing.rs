@@ -34,6 +34,7 @@ const CODE_VERSION: u8 = 1;
 const MAX_FRAME: u32 = 64 * 1024;
 const IO_TIMEOUT: Duration = Duration::from_secs(15);
 const MAX_ADDRS: usize = 16;
+const MAX_ADDR_LEN: usize = 64;
 /// So lange wartet das einladende Gerät auf die Bestätigung des Nutzers.
 pub const CONFIRM_TIMEOUT: Duration = Duration::from_secs(120);
 
@@ -64,7 +65,7 @@ impl InviteCode {
         buf.extend_from_slice(self.node_id.as_bytes());
         buf.extend_from_slice(&self.token);
         buf.extend_from_slice(&self.expires_at.to_be_bytes());
-        let addrs: Vec<&String> = self.addrs.iter().filter(|a| a.len() <= 64).take(MAX_ADDRS).collect();
+        let addrs: Vec<&String> = self.addrs.iter().filter(|a| a.len() <= MAX_ADDR_LEN).take(MAX_ADDRS).collect();
         buf.push(addrs.len() as u8);
         for a in addrs {
             buf.push(a.len() as u8);
@@ -98,6 +99,11 @@ impl InviteCode {
         let mut addrs = Vec::with_capacity(n);
         for _ in 0..n {
             let len = r.u8()? as usize;
+            // Länger als beim Kodieren erlaubt → würde beim Neukodieren wegfallen (nicht
+            // verlustfrei). Solche Codes gelten als beschädigt.
+            if len > MAX_ADDR_LEN {
+                api_bail!(InvalidInput, "Einladungscode ist beschädigt");
+            }
             let s = std::str::from_utf8(r.take(len)?).ok().context("Einladungscode ist beschädigt")?;
             addrs.push(s.to_string());
         }
@@ -449,6 +455,25 @@ mod tests {
                 c
             );
         }
+    }
+
+    #[test]
+    fn overlong_addr_is_rejected_and_roundtrips() {
+        // Adresse genau 64 Zeichen: gültig und roundtrip-stabil.
+        let ok = code(vec!["a".repeat(MAX_ADDR_LEN)]);
+        assert_eq!(InviteCode::decode(&ok.encode()).unwrap(), ok);
+        // Von Hand ein Code mit 65 Zeichen langer Adresse → muss als beschädigt abgelehnt werden
+        // (sonst nicht verlustfrei neu kodierbar; das fand das Fuzzing).
+        let c = code(vec![]);
+        let mut buf = vec![CODE_VERSION];
+        buf.extend_from_slice(c.node_id.as_bytes());
+        buf.extend_from_slice(&c.token);
+        buf.extend_from_slice(&c.expires_at.to_be_bytes());
+        buf.push(1);
+        buf.push((MAX_ADDR_LEN + 1) as u8);
+        buf.extend_from_slice(&[b'a'; MAX_ADDR_LEN + 1]);
+        let s = format!("{CODE_PREFIX}{}", data_encoding::BASE32_NOPAD.encode(&buf).to_ascii_lowercase());
+        assert!(InviteCode::decode(&s).is_err());
     }
 
     #[test]
