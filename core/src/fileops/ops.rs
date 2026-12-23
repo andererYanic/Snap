@@ -455,6 +455,32 @@ pub fn mkdir(parent: &Path, name: &str) -> Result<PathBuf> {
     }
 }
 
+/// Legt eine Verknüpfung (symbolischer Link) `name` in `parent` an, die auf `target` zeigt.
+/// Nur lokal nutzbar (keine Fern-Operation): ein gekoppeltes Gerät kann so keine Links anlegen,
+/// und Freigaben folgen Symlinks ohnehin nicht. `target` muss ein absoluter, vorhandener Pfad sein.
+/// Nicht überschreibend (`symlink` schlägt fehl, wenn `name` schon existiert).
+pub fn create_symlink(parent: &Path, name: &str, target: &Path) -> Result<PathBuf> {
+    require_abs(parent)?;
+    validate_name(name)?;
+    if !target.is_absolute() {
+        api_bail!(InvalidInput, "Ziel der Verknüpfung muss ein absoluter Pfad sein.");
+    }
+    if std::fs::symlink_metadata(target).is_err() {
+        api_bail!(NotFound, "Ziel der Verknüpfung existiert nicht: {}", target.display());
+    }
+    let link = parent.join(name);
+    match std::os::unix::fs::symlink(target, &link) {
+        Ok(()) => Ok(link),
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            api_bail!(AlreadyExists, "{} existiert bereits.", link.display())
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            api_bail!(NotFound, "{} existiert nicht.", parent.display())
+        }
+        Err(e) => Err(e).with_context(|| format!("Verknüpfung {} nicht anlegbar", link.display())),
+    }
+}
+
 /// Legt eine leere Datei an (nie überschreiben, kein Symlink-Folgen durch `create_new`).
 pub fn create_file(parent: &Path, name: &str) -> Result<PathBuf> {
     require_abs(parent)?;
@@ -572,5 +598,40 @@ mod tests {
         copy_into(std::slice::from_ref(&big), &root.join("ziel"), Conflict::Fail, &trash, &p).unwrap();
         assert_eq!(std::fs::metadata(root.join("ziel/gross.bin")).unwrap().len(), CHUNKED_FROM + 123);
         assert_eq!(p.done_bytes.load(Ordering::Relaxed), CHUNKED_FROM + 123);
+    }
+
+    #[test]
+    fn symlink_zeigt_aufs_ziel_und_ist_defensiv() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("r");
+        std::fs::create_dir_all(&root).unwrap();
+        let ziel = root.join("original.txt");
+        std::fs::write(&ziel, b"inhalt").unwrap();
+
+        // Anlegen und Auflösung prüfen
+        let link = create_symlink(&root, "Verknüpfung.txt", &ziel).unwrap();
+        assert!(std::fs::symlink_metadata(&link).unwrap().file_type().is_symlink());
+        assert_eq!(std::fs::read_link(&link).unwrap(), ziel);
+        assert_eq!(std::fs::read(&link).unwrap(), b"inhalt");
+
+        // Nicht überschreibend
+        assert_eq!(code_of(&create_symlink(&root, "Verknüpfung.txt", &ziel).unwrap_err()), ErrorCode::AlreadyExists);
+
+        // Link löschen lässt das Ziel unberührt (wie beim Rückgängig)
+        std::fs::remove_file(&link).unwrap();
+        assert!(ziel.exists());
+
+        // Relatives Ziel, fehlendes Ziel, böse Namen
+        assert_eq!(
+            code_of(&create_symlink(&root, "x.txt", Path::new("rel/ziel")).unwrap_err()),
+            ErrorCode::InvalidInput
+        );
+        assert_eq!(
+            code_of(&create_symlink(&root, "y.txt", &root.join("gibtsnicht")).unwrap_err()),
+            ErrorCode::NotFound
+        );
+        for bad in ["../flucht", "a/b", "", "."] {
+            assert!(create_symlink(&root, bad, &ziel).is_err(), "{bad} sollte scheitern");
+        }
     }
 }

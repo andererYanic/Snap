@@ -187,6 +187,12 @@ pub async fn new_office(d: State<'_, Daemon>, parent: String, name: String, kind
     file_op(&d, FileOp::CreateOffice { parent: ui_path(&parent)?, name, kind }).await
 }
 
+/// Verknüpfung (symbolischer Link) anlegen – nur lokal.
+#[tauri::command]
+pub async fn create_symlink(d: State<'_, Daemon>, parent: String, name: String, target: String) -> UiResult<Value> {
+    file_op(&d, FileOp::CreateSymlink { parent: ui_path(&parent)?, name, target: ui_path(&target)? }).await
+}
+
 /// In den Papierkorb – wiederherstellbar, daher ohne Rückfrage (wie in gängigen Dateimanagern).
 #[tauri::command]
 pub async fn trash(d: State<'_, Daemon>, items: Vec<String>) -> UiResult<Value> {

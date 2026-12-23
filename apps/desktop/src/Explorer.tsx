@@ -292,6 +292,14 @@ export default function Explorer({ tab, home, event, clip, setClip, notify, navi
     }
   };
 
+  // Verknüpfung (Symlink) auf ein Element im selben Ordner anlegen (Drive „Verknüpfung erstellen“).
+  const makeShortcut = async (item: Item) => {
+    let name = t("Verknüpfung zu {name}", { name: item.name });
+    const names = new Set(items.map((i) => i.name));
+    for (let n = 2; names.has(name); n++) name = t("Verknüpfung zu {name} ({n})", { name: item.name, n });
+    run(api.createSymlink(tab.path, name, item.path));
+  };
+
   const commitRename = (it: Item, name: string) => {
     setRenaming(null);
     const n = name.trim();
@@ -581,6 +589,7 @@ export default function Explorer({ tab, home, event, clip, setClip, notify, navi
               <button onClick={() => setClip({ mode: "cut", paths: selected.map((i) => i.path) })}><Icon.cut /> {t("Ausschneiden")} <span className="key">{t("Strg+X")}</span></button>
               <button onClick={() => setClip({ mode: "copy", paths: selected.map((i) => i.path) })}><Icon.copy /> {t("Kopieren")} <span className="key">{t("Strg+C")}</span></button>
               {searching === null && <button onClick={() => run(api.copy(selected.map((i) => i.path), tab.path))}><Icon.copy /> {t("Kopie erstellen")}</button>}
+              {searching === null && selected.length === 1 && <button onClick={() => makeShortcut(menu.on!)}><Icon.link /> {t("Verknüpfung erstellen")}</button>}
               <button disabled={selected.length !== 1} onClick={() => setRenaming(menu.on!.path)}><Icon.rename /> {t("Umbenennen")} <span className="key">F2</span></button>
               <hr />
               <button onClick={() => setDropping(selected.map((i) => i.path))}><Icon.nearby /> {t("In der Nähe senden …")}</button>

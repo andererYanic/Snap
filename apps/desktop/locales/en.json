@@ -2,6 +2,9 @@
   "name": "English",
   "locale": "en-GB",
   "strings": {
+    "Verknüpfung erstellen": "Create shortcut",
+    "Verknüpfung zu {name}": "Shortcut to {name}",
+    "Verknüpfung zu {name} ({n})": "Shortcut to {name} ({n})",
     "Neues Dokument (Word)": "New document (Word)",
     "Neue Tabelle (Excel)": "New spreadsheet (Excel)",
     "Neue Präsentation (PowerPoint)": "New presentation (PowerPoint)",
