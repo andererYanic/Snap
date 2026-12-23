@@ -25,10 +25,12 @@ Jede neue Version erscheint dort automatisch (APK, Linux-Dienst, Flatpak, Prüfs
 - **Nur Dienst und CLI:** `snap-daemon-<version>-linux-x86_64.tar.gz` entpacken (läuft auf
   aktuellen glibc-Distributionen wie Arch, Fedora, Debian, Ubuntu) oder selbst bauen (unten).
 
-Unter Wayland schaltet die App den DMABUF-Renderer von WebKitGTK selbst ab, der sonst bei
-manchen Treibern beim Start abstürzt (Wayland-Fehler 71). Tritt der Fehler trotzdem auf,
-hilft `flatpak run --env=WEBKIT_DISABLE_COMPOSITING_MODE=1 de.snap.desktop`; eigene gesetzte
-`WEBKIT_*`-Variablen bleiben unangetastet.
+Unter Linux schaltet die App die beschleunigten Renderpfade von WebKitGTK defensiv ab, damit
+die Oberfläche auf jeder Grafiktreiber-/Compositor-Kombination startet: den DMABUF-Renderer
+(stürzt unter Wayland sonst mit Fehler 71 ab) und das GPU-Compositing (bleibt sonst auf
+manchen GPUs eine graue Fläche). Für Snaps kleines Fenster ist der Software-Rückfall
+vernachlässigbar. Eigene gesetzte `WEBKIT_*`-Variablen bleiben unangetastet – wer die
+Beschleunigung erzwingen will, setzt z. B. `WEBKIT_DISABLE_COMPOSITING_MODE=0`.
 
 ### Dienst mit der Anmeldung starten (Linux)
 
