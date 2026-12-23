@@ -8,6 +8,8 @@ import Photos from "./Photos";
 import { Backups, Devices, SettingsPage } from "./Pages";
 import { LinksPage, StoragePage } from "./Tools";
 import Invoices from "./Invoices";
+import Recent from "./Recent";
+import * as favStore from "./places";
 import { DropPage, OfferDialog } from "./Drop";
 import { drop, type IncomingOffer, api3, type Device } from "./api";
 import { startAlarm } from "./ring";
@@ -18,7 +20,7 @@ import { parseRemote, RemoteExplorer, remotePath } from "./Remote";
 /** Ein Tab: Ordner (mit Verlauf), Suche, Fotos oder Papierkorb. */
 export interface Tab {
   id: number;
-  kind: "folder" | "photos" | "trash" | "devices" | "backups" | "settings" | "links" | "storage" | "drop" | "vault" | "security" | "remote" | "invoice";
+  kind: "folder" | "photos" | "trash" | "devices" | "backups" | "settings" | "links" | "storage" | "drop" | "vault" | "security" | "remote" | "invoice" | "recent";
   path: string;
   history: string[];
   index: number;
@@ -55,6 +57,7 @@ function tabTitle(tb: Tab, home: string): string {
   if (tb.kind === "settings") return t("Einstellungen");
   if (tb.kind === "links") return t("Freigabelinks");
   if (tb.kind === "invoice") return t("Rechnungen");
+  if (tb.kind === "recent") return t("Zuletzt verwendet");
   if (tb.kind === "vault") return t("Tresor");
   if (tb.kind === "security") return t("Sicherheit");
   if (tb.kind === "drop") return t("Snap Drop");
@@ -307,7 +310,7 @@ export default function App() {
               title={tb.kind === "folder" ? tb.path : undefined}
             >
               {(() => {
-                const I = { photos: Icon.photos, trash: Icon.bin, devices: Icon.devices, backups: Icon.backup, settings: Icon.settings, links: Icon.link, invoice: Icon.documents, storage: Icon.chart, drop: Icon.nearby, vault: Icon.vault, security: Icon.shield, remote: Icon.devices, folder: Icon.home }[tb.kind];
+                const I = { photos: Icon.photos, trash: Icon.bin, devices: Icon.devices, backups: Icon.backup, settings: Icon.settings, links: Icon.link, invoice: Icon.documents, recent: Icon.clock, storage: Icon.chart, drop: Icon.nearby, vault: Icon.vault, security: Icon.shield, remote: Icon.devices, folder: Icon.home }[tb.kind];
                 return <I />;
               })()}
               <span className="label">{tabTitle(tb, home)}</span>
@@ -341,6 +344,8 @@ export default function App() {
             <LinksPage notify={notify} />
           ) : tab?.kind === "invoice" ? (
             <Invoices notify={notify} />
+          ) : tab?.kind === "recent" ? (
+            <Recent onFolder={(p) => navigate("folder", p)} notify={notify} />
           ) : tab?.kind === "security" ? (
             <SecurityPage notify={notify} />
           ) : tab?.kind === "vault" ? (
@@ -433,6 +438,20 @@ function TitleBar({ win, children }: { win: ReturnType<typeof getCurrentWindow>;
 function Sidebar({ places, devices, tab, onGo }: { places: Place[]; devices: Device[]; tab?: Tab; onGo: (k: Tab["kind"], p: string) => void }) {
   const is = (kind: Tab["kind"], path: string) => tab?.kind === kind && (kind !== "folder" || tab.path === path);
   const onDevice = (id: string) => tab?.kind === "remote" && parseRemote(tab.path).device === id;
+  const [favs, setFavs] = useState<favStore.Place[]>([]);
+  useEffect(() => {
+    const load = () => favStore.favorites().then(setFavs);
+    load();
+    return favStore.subscribe(load);
+  }, []);
+  const openFav = (p: favStore.Place) => {
+    if (p.dir) {
+      onGo("folder", p.path);
+    } else {
+      favStore.noteOpened(p);
+      api.open(p.path).catch(() => {});
+    }
+  };
   return (
     <nav className="sidebar">
       {places.map((p) => {
@@ -444,6 +463,22 @@ function Sidebar({ places, devices, tab, onGo }: { places: Place[]; devices: Dev
           </button>
         );
       })}
+      <button className={`navitem${is("recent", "") ? " active" : ""}`} onClick={() => onGo("recent", "recent:")}>
+        <Icon.clock size={16} />
+        <span>{t("Zuletzt verwendet")}</span>
+      </button>
+      {favs.length > 0 && <h4>{t("Favoriten")}</h4>}
+      {favs.map((p) => (
+        <button
+          key={"fav:" + p.path}
+          className={`navitem${p.dir && is("folder", p.path) ? " active" : ""}`}
+          onClick={() => openFav(p)}
+          title={p.path}
+        >
+          <Icon.star size={16} />
+          <span>{p.name}</span>
+        </button>
+      ))}
       {devices.length > 0 && <h4>{t("Geräte")}</h4>}
       {devices.map((d) => (
         <button

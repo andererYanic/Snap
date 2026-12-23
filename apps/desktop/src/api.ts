@@ -121,6 +121,10 @@ export const api = {
   autostartState: () => invoke<{ enabled: boolean }>("autostart_state"),
   /** Autostart des Dienstes bei der Anmeldung ein-/ausschalten. */
   setAutostart: (enabled: boolean) => invoke<{ enabled: boolean }>("set_autostart", { enabled }),
+  /** Lokale Oberflächen-Daten lesen (Favoriten, zuletzt verwendet); fehlt: null. */
+  uiGet: <T>(key: string) => invoke<T | null>("ui_get", { key }),
+  /** Lokale Oberflächen-Daten speichern (nur auf diesem Gerät). */
+  uiSet: (key: string, value: unknown) => invoke<void>("ui_set", { key, value }),
   /** Lokal gespeicherte Rechnungsdaten lesen (Stammdaten/Entwurf); fehlt: null. */
   invoiceGet: <T>(key: string) => invoke<T | null>("invoice_get", { key }),
   /** Rechnungsdaten lokal speichern (nur auf diesem Gerät). */
