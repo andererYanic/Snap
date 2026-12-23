@@ -511,6 +511,22 @@ export default function Files({ theme, root, notify, selectionChanged, bottomSlo
     ]);
   };
 
+  // „Kopie erstellen“ (wie Drive „Kopie erstellen“): dupliziert die Auswahl im selben Ordner.
+  // Der Kern vergibt bei gleichem Ziel automatisch „Name (2)“.
+  const duplicate = async () => {
+    if (path === null || selected.length === 0) {
+      return;
+    }
+    try {
+      await fileOp({ Copy: { sources: selected.map((e) => e.path), dest: path, conflict: 'KeepBoth' } });
+      undoable(selected.length === 1 ? t('Kopie erstellt.') : t('{n} Kopien erstellt.', { n: selected.length }));
+      setSel(new Set());
+      load();
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   const paste = async () => {
     if (!clip || path === null) {
       return;
@@ -868,6 +884,7 @@ export default function Files({ theme, root, notify, selectionChanged, bottomSlo
     ...(remote.length > 0
       ? [{ icon: 'devices' as const, label: t('Auf Gerät senden …'), disabled: selected.some((e) => e.kind === 'Dir'), onPress: () => { setSendTo(selected.map((e) => e.path)); setSel(new Set()); } }]
       : []),
+    { icon: 'copy', label: t('Kopie erstellen'), disabled: !!hits, onPress: duplicate },
     { icon: 'copy', label: t('Kopieren nach …'), onPress: () => { setClip({ mode: 'copy', paths: selected.map((e) => e.path) }); setSel(new Set()); } },
     { icon: 'move', label: t('Verschieben nach …'), onPress: () => { setClip({ mode: 'move', paths: selected.map((e) => e.path) }); setSel(new Set()); } },
     { icon: 'rename', label: t('Umbenennen'), disabled: !!hits || selected.length === 0, onPress: () => startRename() },

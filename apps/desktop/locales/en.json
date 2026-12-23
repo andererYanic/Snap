@@ -2,6 +2,9 @@
   "name": "English",
   "locale": "en-GB",
   "strings": {
+    "Kopie erstellen": "Make a copy",
+    "Kopie erstellt.": "Copy created.",
+    "{n} Kopien erstellt.": "{n} copies created.",
     "Frühere Versionen": "Previous versions",
     "Frühere Versionen …": "Previous versions …",
     "Keine früheren Fassungen in den Sicherungen. Versionen entstehen aus den stündlichen Sicherungen – richte dafür eine Sicherung ein.": "No previous versions in backups. Versions come from the hourly backups – set up a backup for them.",

@@ -562,6 +562,7 @@ export default function Explorer({ tab, home, event, clip, setClip, notify, navi
               <hr />
               <button onClick={() => setClip({ mode: "cut", paths: selected.map((i) => i.path) })}><Icon.cut /> {t("Ausschneiden")} <span className="key">{t("Strg+X")}</span></button>
               <button onClick={() => setClip({ mode: "copy", paths: selected.map((i) => i.path) })}><Icon.copy /> {t("Kopieren")} <span className="key">{t("Strg+C")}</span></button>
+              {searching === null && <button onClick={() => run(api.copy(selected.map((i) => i.path), tab.path))}><Icon.copy /> {t("Kopie erstellen")}</button>}
               <button disabled={selected.length !== 1} onClick={() => setRenaming(menu.on!.path)}><Icon.rename /> {t("Umbenennen")} <span className="key">F2</span></button>
               <hr />
               <button onClick={() => setDropping(selected.map((i) => i.path))}><Icon.nearby /> {t("In der Nähe senden …")}</button>
