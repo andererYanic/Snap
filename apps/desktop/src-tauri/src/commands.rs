@@ -427,6 +427,37 @@ pub async fn set_autostart(enabled: bool) -> UiResult<Value> {
     Ok(serde_json::json!({ "enabled": enabled }))
 }
 
+/// Markerdatei, die festhält, dass der Autostart-Standard einmal angewandt wurde.
+fn autostart_default_marker() -> UiResult<PathBuf> {
+    Ok(invoice_dir()?.join("autostart-default-done"))
+}
+
+/// Richtet den Autostart beim allerersten Start standardmäßig ein (Nutzerwunsch: der Dienst soll
+/// ohne Zutun bei der Anmeldung laufen). Wird genau einmal angewandt – danach steuert der Nutzer
+/// den Schalter selbst, eine spätere Abwahl bleibt also bestehen. Fehler werden bewusst
+/// geschluckt: der App-Start darf daran nicht scheitern.
+pub fn ensure_autostart_default() {
+    let marker = match autostart_default_marker() {
+        Ok(m) => m,
+        Err(_) => return,
+    };
+    if marker.exists() {
+        return;
+    }
+    if let Ok(file) = autostart_file() {
+        if !file.is_file() {
+            if let Some(dir) = file.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let _ = std::fs::write(&file, autostart_entry(&autostart_exec()));
+        }
+    }
+    if let Some(dir) = marker.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(&marker, b"1");
+}
+
 // ---------------------------------------------------------------- Rechnungen (lokal gespeichert)
 
 fn invoice_dir() -> UiResult<PathBuf> {
