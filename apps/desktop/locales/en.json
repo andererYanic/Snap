@@ -2,6 +2,12 @@
   "name": "English",
   "locale": "en-GB",
   "strings": {
+    "Neues Dokument (Word)": "New document (Word)",
+    "Neue Tabelle (Excel)": "New spreadsheet (Excel)",
+    "Neue Präsentation (PowerPoint)": "New presentation (PowerPoint)",
+    "Neues Dokument": "New document",
+    "Neue Tabelle": "New spreadsheet",
+    "Neue Präsentation": "New presentation",
     "Details …": "Details …",
     "Typ": "Type",
     "Maße": "Dimensions",

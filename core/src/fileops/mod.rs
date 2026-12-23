@@ -4,5 +4,6 @@
 
 pub mod archive;
 pub mod jobs;
+pub mod office;
 pub mod ops;
 pub mod trash;

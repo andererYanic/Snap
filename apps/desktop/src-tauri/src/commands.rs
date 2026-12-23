@@ -174,6 +174,19 @@ pub async fn create_file(d: State<'_, Daemon>, parent: String, name: String) -> 
     file_op(&d, FileOp::CreateFile { parent: ui_path(&parent)?, name }).await
 }
 
+/// Leeres Office-Dokument anlegen (kind: "docx" | "xlsx" | "pptx").
+#[tauri::command]
+pub async fn new_office(d: State<'_, Daemon>, parent: String, name: String, kind: String) -> UiResult<Value> {
+    use space_core::fileops::office::OfficeKind;
+    let kind = match kind.as_str() {
+        "docx" => OfficeKind::Docx,
+        "xlsx" => OfficeKind::Xlsx,
+        "pptx" => OfficeKind::Pptx,
+        _ => return Err(UiError::new("InvalidInput", "Unbekanntes Format.")),
+    };
+    file_op(&d, FileOp::CreateOffice { parent: ui_path(&parent)?, name, kind }).await
+}
+
 /// In den Papierkorb – wiederherstellbar, daher ohne Rückfrage (wie in gängigen Dateimanagern).
 #[tauri::command]
 pub async fn trash(d: State<'_, Daemon>, items: Vec<String>) -> UiResult<Value> {
