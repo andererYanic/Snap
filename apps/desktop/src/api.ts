@@ -114,6 +114,7 @@ export const api = {
   rename: (path: string, newName: string) => invoke<{ job: number }>("rename", { path, newName }),
   mkdir: (parent: string, name: string) => invoke<{ job: number }>("mkdir", { parent, name }),
   createFile: (parent: string, name: string) => invoke<{ job: number }>("create_file", { parent, name }),
+  newOffice: (parent: string, name: string, kind: "docx" | "xlsx" | "pptx") => invoke<{ job: number }>("new_office", { parent, name, kind }),
   trash: (items: string[]) => invoke<{ job: number }>("trash", { items }),
   deletePermanently: (items: string[]) => invoke<{ job: number }>("delete_permanently", { items }),
   undo: () => invoke<{ message: string }>("undo"),

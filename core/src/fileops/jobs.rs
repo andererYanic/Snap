@@ -51,6 +51,12 @@ pub enum FileOp {
         parent: PathBuf,
         name: String,
     },
+    /// Leeres Office-Dokument anlegen (docx/xlsx/pptx, nie überschreiben).
+    CreateOffice {
+        parent: PathBuf,
+        name: String,
+        kind: super::office::OfficeKind,
+    },
     /// In den Papierkorb (wiederherstellbar).
     Trash {
         paths: Vec<PathBuf>,
@@ -98,6 +104,7 @@ impl FileOp {
             FileOp::RenameMany { items } => format!("{} Einträge umbenennen", items.len()),
             FileOp::Mkdir { name, .. } => format!("Ordner '{name}' anlegen"),
             FileOp::CreateFile { name, .. } => format!("Datei '{name}' anlegen"),
+            FileOp::CreateOffice { name, .. } => format!("Datei '{name}' anlegen"),
             FileOp::Trash { paths } => format!("{} Einträge in den Papierkorb", paths.len()),
             FileOp::Delete { paths } => format!("{} Einträge endgültig löschen", paths.len()),
             FileOp::Compress { sources, .. } => format!("{} Einträge packen", sources.len()),
@@ -250,6 +257,11 @@ impl FileJobs {
                 let created = ops::create_file(parent, name)?;
                 out.done = vec![Done { from: created.clone(), to: created.clone() }];
                 // Rückgängig: in den Papierkorb – auch wenn die Datei inzwischen bearbeitet wurde.
+                Some(Undo::TrashCopies(vec![created]))
+            }
+            FileOp::CreateOffice { parent, name, kind } => {
+                let created = super::office::create_office(parent, name, *kind)?;
+                out.done = vec![Done { from: created.clone(), to: created.clone() }];
                 Some(Undo::TrashCopies(vec![created]))
             }
             FileOp::Trash { paths } => {

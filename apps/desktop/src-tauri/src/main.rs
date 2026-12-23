@@ -107,6 +107,7 @@ fn main() {
             commands::rename,
             commands::mkdir,
             commands::create_file,
+            commands::new_office,
             commands::trash,
             commands::undo,
             commands::trash_restore,

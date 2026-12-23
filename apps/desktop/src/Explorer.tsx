@@ -275,6 +275,23 @@ export default function Explorer({ tab, home, event, clip, setClip, notify, navi
     }
   };
 
+  // Leeres Office-Dokument anlegen (Drive „Neu ▸ Dokument/Tabelle/Präsentation“).
+  const newOffice = async (kind: "docx" | "xlsx" | "pptx", label: string) => {
+    let name = `${label}.${kind}`;
+    const names = new Set(items.map((i) => i.name));
+    for (let n = 2; names.has(name); n++) name = `${label} (${n}).${kind}`;
+    try {
+      await api.newOffice(tab.path, name, kind);
+      setTimeout(() => {
+        const p = joinPath(tab.path, name);
+        setSel(new Set([p]));
+        setRenaming(p);
+      }, 300);
+    } catch (e) {
+      fail(e);
+    }
+  };
+
   const commitRename = (it: Item, name: string) => {
     setRenaming(null);
     const n = name.trim();
@@ -464,7 +481,7 @@ export default function Explorer({ tab, home, event, clip, setClip, notify, navi
           </>
         ) : (
           <>
-            <button className="cmd" disabled={searching !== null} onClick={newFolder}><Icon.newfolder /> {t("Neu")}</button>
+            <button className="cmd" disabled={searching !== null} onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom, on: null }); }} title={t("Neu")}><Icon.newfolder /> {t("Neu")}</button>
             <span className="cmdsep" />
             <button className="cmd" disabled={!selected.length} onClick={() => setClip({ mode: "cut", paths: selected.map((i) => i.path) })} title={t("Ausschneiden (Strg+X)")}><Icon.cut /></button>
             <button className="cmd" disabled={!selected.length} onClick={() => setClip({ mode: "copy", paths: selected.map((i) => i.path) })} title={t("Kopieren (Strg+C)")}><Icon.copy /></button>
@@ -583,6 +600,9 @@ export default function Explorer({ tab, home, event, clip, setClip, notify, navi
             <>
               <button disabled={searching !== null} onClick={newFolder}><Icon.newfolder /> {t("Neuer Ordner")} <span className="key">{t("Strg+Umschalt+N")}</span></button>
               <button disabled={searching !== null} onClick={newFile}><Icon.documents /> {t("Neue Textdatei")}</button>
+              <button disabled={searching !== null} onClick={() => newOffice("docx", t("Neues Dokument"))}><Icon.documents /> {t("Neues Dokument (Word)")}</button>
+              <button disabled={searching !== null} onClick={() => newOffice("xlsx", t("Neue Tabelle"))}><Icon.documents /> {t("Neue Tabelle (Excel)")}</button>
+              <button disabled={searching !== null} onClick={() => newOffice("pptx", t("Neue Präsentation"))}><Icon.documents /> {t("Neue Präsentation (PowerPoint)")}</button>
               <button disabled={!canPaste} onClick={paste}><Icon.paste /> {t("Einfügen")} <span className="key">{t("Strg+V")}</span></button>
               <hr />
               <button onClick={undo}><Icon.undo /> {t("Rückgängig")} <span className="key">{t("Strg+Z")}</span></button>

@@ -120,7 +120,7 @@ pub fn rename_noreplace(from: &Path, to: &Path) -> std::io::Result<()> {
     Err(err)
 }
 
-fn require_abs(p: &Path) -> Result<()> {
+pub fn require_abs(p: &Path) -> Result<()> {
     if !p.is_absolute() {
         api_bail!(InvalidInput, "Pfad muss absolut sein: {}", p.display());
     }
