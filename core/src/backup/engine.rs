@@ -458,6 +458,81 @@ pub async fn browse(repo: &Repo, snap: &SnapshotInfo, path: &Path) -> Result<Vec
         .collect())
 }
 
+/// Eine Fassung einer Datei in einem Stand (für den Versionsverlauf).
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
+pub struct FileVersion {
+    /// Sicherung, in der die Fassung liegt (füllt der Aufrufer).
+    pub job: String,
+    pub snapshot: String,
+    /// Zeitpunkt des Stands (Unix-Sekunden).
+    pub time: i64,
+    pub size: u64,
+    /// Änderungszeit der Datei in dieser Fassung (Nanosekunden).
+    pub mtime: i64,
+}
+
+/// Wie [`find`], aber ohne Fehler für „gibt es nicht“ und mit Baum-Cache: Stände teilen sich
+/// unveränderte Bäume (Deduplizierung), so wird jeder Baum nur einmal geladen.
+async fn find_cached(
+    repo: &Repo,
+    snap: &SnapshotInfo,
+    path: &Path,
+    cache: &mut HashMap<String, Tree>,
+) -> Result<Option<TreeEntry>> {
+    let Some(src) = snap.sources.iter().filter(|s| path.starts_with(&s.path)).max_by_key(|s| s.path.len()) else {
+        return Ok(None);
+    };
+    let rel = path.strip_prefix(&src.path).unwrap_or(Path::new(""));
+    let names: Vec<String> = rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+    let mut tree_id = src.tree.clone();
+    for (i, name) in names.iter().enumerate() {
+        if !cache.contains_key(&tree_id) {
+            let t = repo.load_tree(&tree_id).await?;
+            cache.insert(tree_id.clone(), t);
+        }
+        let Some(e) = cache[&tree_id].entries.iter().find(|e| &e.name == name) else { return Ok(None) };
+        if i + 1 == names.len() {
+            return Ok(Some(e.clone()));
+        }
+        let Some(next) = e.tree.clone() else { return Ok(None) };
+        tree_id = next;
+    }
+    Ok(None)
+}
+
+/// Fassungen einer Datei über alle Stände, neueste zuerst. Gleicher Inhalt (dieselben Stücke)
+/// in aufeinanderfolgenden Ständen zählt als eine Fassung. Höchstens `max` Einträge.
+pub async fn file_versions(repo: &Repo, catalog: &Catalog, path: &Path, max: usize) -> Result<Vec<FileVersion>> {
+    let mut snaps: Vec<&SnapshotInfo> = catalog.snapshots.iter().collect();
+    // Neueste zuerst; bei gleicher Zeit gilt die (umgekehrte) Reihenfolge im Katalog.
+    snaps.reverse();
+    snaps.sort_by_key(|s| std::cmp::Reverse(s.time));
+    let mut cache = HashMap::new();
+    let mut out: Vec<FileVersion> = Vec::new();
+    let mut last: Option<Vec<String>> = None;
+    for snap in snaps {
+        if out.len() >= max {
+            break;
+        }
+        let Some(e) = find_cached(repo, snap, path, &mut cache).await? else { continue };
+        if e.kind != 'f' {
+            continue;
+        }
+        if last.as_ref() == Some(&e.chunks) {
+            continue;
+        }
+        last = Some(e.chunks.clone());
+        out.push(FileVersion {
+            job: String::new(),
+            snapshot: snap.id.clone(),
+            time: snap.time,
+            size: e.size,
+            mtime: e.mtime,
+        });
+    }
+    Ok(out)
+}
+
 /// Stellt `path` (Datei oder Ordner) aus einem Stand in den Ordner `dest` wieder her.
 /// Nie überschreibend: Existiert das Ziel, wird ein freier Name gewählt. Gibt das Ziel zurück.
 pub async fn restore(repo: &Repo, snap: &SnapshotInfo, path: &Path, dest: &Path) -> Result<(PathBuf, u64)> {

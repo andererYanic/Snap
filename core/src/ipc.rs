@@ -670,6 +670,10 @@ pub enum Request {
         path: PathBuf,
         dest: PathBuf,
     },
+    /// Versionsverlauf einer Datei aus allen Sicherungen, deren Quellen sie enthalten.
+    BackupFileVersions {
+        path: PathBuf,
+    },
     /// Sicherung prüfen (alle Bäume, `sample` Stücke; 0 = alle).
     BackupCheck {
         id: String,
@@ -868,6 +872,9 @@ pub enum Response {
     },
     BackupEntries {
         entries: Vec<crate::backup::engine::BrowseEntry>,
+    },
+    FileVersions {
+        items: Vec<crate::backup::engine::FileVersion>,
     },
     Restored {
         path: PathBuf,

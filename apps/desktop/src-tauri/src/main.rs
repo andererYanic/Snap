@@ -139,6 +139,7 @@ fn main() {
             commands::backup_create,
             commands::backup_run,
             commands::backup_snapshots,
+            commands::backup_file_versions,
             commands::backup_browse,
             commands::backup_restore,
             commands::backup_remove,

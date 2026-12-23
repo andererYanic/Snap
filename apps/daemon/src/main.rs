@@ -436,6 +436,8 @@ enum BackupAction {
     Snapshots { id: String },
     /// Inhalt eines Ordners in einem Stand
     Ls { id: String, snapshot: String, path: PathBuf },
+    /// Frühere Fassungen einer Datei aus allen Sicherungen
+    Versions { path: PathBuf },
     /// Datei/Ordner wiederherstellen (nie überschreibend)
     Restore {
         id: String,
@@ -1053,6 +1055,9 @@ async fn run(cli: Cli) -> Result<ExitCode> {
         Commands::Backup { action: Some(BackupAction::Ls { id, snapshot, path }) } => {
             Request::BackupBrowse { id, snapshot, path: absolute(&path)? }
         }
+        Commands::Backup { action: Some(BackupAction::Versions { path }) } => {
+            Request::BackupFileVersions { path: absolute(&path)? }
+        }
         Commands::Backup { action: Some(BackupAction::Restore { id, snapshot, path, to }) } => {
             Request::BackupRestore { id, snapshot, path: absolute(&path)?, dest: absolute(&to)? }
         }
@@ -1580,6 +1585,20 @@ fn print_response(res: Response) -> ExitCode {
                 let icon = if e.is_dir { "📁" } else { "📄" };
                 let size = if e.is_dir { String::new() } else { human_size(e.size) };
                 println!("{icon} {size:>10}  {}", e.name);
+            }
+        }
+        Response::FileVersions { items } => {
+            if items.is_empty() {
+                println!("Keine früheren Fassungen in den Sicherungen.");
+            }
+            for v in &items {
+                println!(
+                    "{}  {:>10}  Stand {}  (Sicherung {})",
+                    fmt_time(v.mtime / 1_000_000_000),
+                    human_size(v.size),
+                    &v.snapshot[..8.min(v.snapshot.len())],
+                    &v.job[..8.min(v.job.len())]
+                );
             }
         }
         Response::Restored { path, files } => {

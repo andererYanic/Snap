@@ -242,6 +242,7 @@ pub fn required_capability(req: &Request) -> Capability {
         | Request::BackupSnapshots { .. }
         | Request::BackupBrowse { .. }
         | Request::BackupRestore { .. }
+        | Request::BackupFileVersions { .. }
         | Request::BackupCheck { .. }
         | Request::BackupRemove { .. } => Capability::Admin,
     }

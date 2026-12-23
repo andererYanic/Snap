@@ -227,6 +227,33 @@ pub(crate) async fn restore(
     Ok(out)
 }
 
+/// Versionsverlauf einer Datei: alle Fassungen aus allen Sicherungen, deren Quellen die Datei
+/// enthalten – neueste zuerst. Nicht erreichbare Ziele (z. B. abgezogenes Laufwerk) werden
+/// übersprungen. Wiederherstellen geht über `BackupRestore` (nie überschreibend).
+pub(crate) async fn file_versions(inner: &Arc<DaemonInner>, path: &Path) -> Result<Vec<engine::FileVersion>> {
+    if !path.is_absolute() || path.components().any(|c| matches!(c, std::path::Component::ParentDir)) {
+        api_bail!(InvalidInput, "Ungültiger Pfad.");
+    }
+    let mut all = Vec::new();
+    for row in inner.db.backup_jobs()? {
+        let sources: Vec<PathBuf> = serde_json::from_str(&row.sources).unwrap_or_default();
+        if !sources.iter().any(|s| path.starts_with(s)) {
+            continue;
+        }
+        let Ok(repo) = open_repo(inner, &row) else { continue };
+        let Ok(cat) = repo.load_catalog().await else { continue };
+        match engine::file_versions(&repo, &cat, path, 200).await {
+            Ok(v) => all.extend(v.into_iter().map(|mut f| {
+                f.job = row.id.clone();
+                f
+            })),
+            Err(e) => tracing::warn!("Versionen aus Sicherung {} nicht lesbar: {e:#}", &row.id[..8.min(row.id.len())]),
+        }
+    }
+    all.sort_by(|a, b| b.mtime.cmp(&a.mtime).then(b.time.cmp(&a.time)));
+    Ok(all)
+}
+
 pub(crate) async fn check(inner: &Arc<DaemonInner>, id: &str, sample: usize) -> Result<(usize, usize)> {
     let row = job(inner, id)?;
     engine::check(&open_repo(inner, &row)?, sample).await

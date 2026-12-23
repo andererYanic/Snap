@@ -2,7 +2,7 @@
 // Cloudflare-Worker; Erstellen bestätigt der Nutzer zusätzlich im nativen Dialog (commands.rs).
 import { t } from "./i18n";
 import { useCallback, useEffect, useState } from "react";
-import { api5, baseName, errorText, formatDate, humanSize, isCancelled, type DuplicateReport, type LinkInfo, type SpaceUsage } from "./api";
+import { api3, api5, baseName, errorText, formatDate, humanSize, isCancelled, parentOf, type DuplicateReport, type FileVersion, type LinkInfo, type SpaceUsage } from "./api";
 import type { Toast } from "./App";
 import { Icon } from "./icons";
 
@@ -148,6 +148,63 @@ export function LinkDialog({ path, notify, onClose }: { path: string; notify: No
 }
 
 // ================================================================ Speicheranalyse
+
+// Frühere Fassungen einer Datei aus den Sicherungen – wie „Versionsverlauf“ bei Google Drive.
+// Wiederherstellen schreibt eine Kopie neben die Datei (nie überschreibend).
+export function VersionsDialog({ path, notify, onClose }: { path: string; notify: Notify; onClose: () => void }) {
+  const [items, setItems] = useState<FileVersion[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  useEffect(() => {
+    api3
+      .backupFileVersions(path)
+      .then((r) => setItems(r.items))
+      .catch((e) => setError(errorText(e)));
+  }, [path]);
+  const restore = (v: FileVersion) => {
+    const dest = parentOf(path);
+    if (!dest) return;
+    setBusy(v.snapshot);
+    api3
+      .backupRestore(v.job, v.snapshot, path, dest)
+      .then((r) => notify({ text: t("Als Kopie wiederhergestellt: {path}", { path: (r as { path: string }).path }) }))
+      .catch(fail(notify))
+      .finally(() => setBusy(null));
+  };
+  return (
+    <div className="overlay dim" onClick={onClose} onKeyDown={(e) => e.key === "Escape" && onClose()} tabIndex={-1}>
+      <div className="dialog" onClick={(e) => e.stopPropagation()}>
+        <h2>{t("Frühere Versionen")}</h2>
+        <p className="strong">{baseName(path)}</p>
+        {error ? (
+          <p className="muted">{error}</p>
+        ) : items === null ? (
+          <p className="muted">{t("Lädt …")}</p>
+        ) : items.length === 0 ? (
+          <p className="muted">{t("Keine früheren Fassungen in den Sicherungen. Versionen entstehen aus den stündlichen Sicherungen – richte dafür eine Sicherung ein.")}</p>
+        ) : (
+          <div className="list">
+            {items.map((v, i) => (
+              <div className="line setting" key={v.snapshot + i}>
+                <div className="grow">
+                  <div className="strong">{formatDate(Math.floor(v.mtime / 1_000_000_000))}{i === 0 && <span className="muted small"> · {t("neueste")}</span>}</div>
+                  <div className="muted small">{humanSize(v.size)}</div>
+                </div>
+                <button className="btn" disabled={busy !== null} onClick={() => restore(v)}>
+                  {busy === v.snapshot ? t("Stellt wieder her …") : t("Als Kopie wiederherstellen")}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="line">
+          <span className="muted small grow">{t("Eine Kopie wird neben der Datei abgelegt; die aktuelle Datei bleibt unverändert.")}</span>
+          <button className="btn primary" onClick={onClose}>{t("Schließen")}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function StoragePage({ path, notify, onOpen }: { path: string; notify: Notify; onOpen: (dir: string) => void }) {
   const [usage, setUsage] = useState<SpaceUsage | null>(null);
