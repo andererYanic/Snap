@@ -1260,6 +1260,73 @@ pub async fn remote_rename(
         .await
 }
 
+/// Dateien/Ordner auf einem Gerät innerhalb der Freigabe kopieren (Recht `files.write` dort).
+/// Zielordner leer = Freigabe-Wurzel. Kopie in denselben Ordner → der Kern vergibt „Name (2)“.
+#[tauri::command]
+pub async fn remote_copy(
+    d: State<'_, Daemon>,
+    device: String,
+    share: String,
+    paths: Vec<String>,
+    dest_dir: String,
+) -> UiResult<Value> {
+    if device.len() > 128
+        || share.len() > 255
+        || paths.is_empty()
+        || paths.iter().any(|p| p.is_empty() || p.len() > 4096)
+        || dest_dir.len() > 4096
+    {
+        return Err(UiError::new("InvalidInput", "Ungültige Angabe."));
+    }
+    let op = space_core::remote_ops::RemoteOp::Copy { share, paths, dest_dir, conflict: Conflict::KeepBoth };
+    d.request(Request::RemoteOp { device, op }).await
+}
+
+/// Dateien/Ordner auf einem Gerät innerhalb der Freigabe verschieben (Recht `files.write` dort).
+#[tauri::command]
+pub async fn remote_move(
+    d: State<'_, Daemon>,
+    device: String,
+    share: String,
+    paths: Vec<String>,
+    dest_dir: String,
+) -> UiResult<Value> {
+    if device.len() > 128
+        || share.len() > 255
+        || paths.is_empty()
+        || paths.iter().any(|p| p.is_empty() || p.len() > 4096)
+        || dest_dir.len() > 4096
+    {
+        return Err(UiError::new("InvalidInput", "Ungültige Angabe."));
+    }
+    let op = space_core::remote_ops::RemoteOp::Move { share, paths, dest_dir, conflict: Conflict::KeepBoth };
+    d.request(Request::RemoteOp { device, op }).await
+}
+
+/// Dateien/Ordner auf einem Gerät endgültig löschen (Recht `files.purge` dort). Bestätigung im nativen Dialog.
+#[tauri::command]
+pub async fn remote_purge(
+    app: AppHandle,
+    d: State<'_, Daemon>,
+    device: String,
+    share: String,
+    paths: Vec<String>,
+) -> UiResult<Value> {
+    if device.len() > 128
+        || share.len() > 255
+        || paths.is_empty()
+        || paths.iter().any(|p| p.is_empty() || p.len() > 4096)
+    {
+        return Err(UiError::new("InvalidInput", "Ungültige Angabe."));
+    }
+    let text =
+        tr("Endgültig auf dem Gerät löschen? Das lässt sich nicht rückgängig machen (nicht in den Papierkorb).", &[]);
+    if !confirm(&app, tr("Endgültig löschen", &[]), text, tr("Endgültig löschen", &[])).await {
+        return Err(cancelled());
+    }
+    d.request(Request::RemoteOp { device, op: space_core::remote_ops::RemoteOp::Purge { share, paths } }).await
+}
+
 /// Datei/Ordner auf einem gekoppelten Gerät in den Papierkorb legen (Recht `files.delete` dort).
 #[tauri::command]
 pub async fn remote_trash(d: State<'_, Daemon>, device: String, share: String, path: String) -> UiResult<Value> {

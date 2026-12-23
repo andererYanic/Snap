@@ -176,6 +176,15 @@ export const api = {
   /** Datei/Ordner auf einem Gerät umbenennen. */
   remoteRename: (device: string, share: string, path: string, newName: string) =>
     invoke<unknown>("remote_rename", { device, share, path, newName }),
+  /** Dateien/Ordner auf einem Gerät innerhalb der Freigabe kopieren (Ziel leer = Wurzel). */
+  remoteCopy: (device: string, share: string, paths: string[], destDir: string) =>
+    invoke<unknown>("remote_copy", { device, share, paths, destDir }),
+  /** Dateien/Ordner auf einem Gerät innerhalb der Freigabe verschieben. */
+  remoteMove: (device: string, share: string, paths: string[], destDir: string) =>
+    invoke<unknown>("remote_move", { device, share, paths, destDir }),
+  /** Dateien/Ordner auf einem Gerät endgültig löschen (fragt nativ nach). */
+  remotePurge: (device: string, share: string, paths: string[]) =>
+    invoke<unknown>("remote_purge", { device, share, paths }),
   /** Datei/Ordner auf einem Gerät in den Papierkorb legen. */
   remoteTrash: (device: string, share: string, path: string) =>
     invoke<unknown>("remote_trash", { device, share, path }),

@@ -977,6 +977,12 @@
     "Aufnahme fehlgeschlagen.": "Capture failed.",
     "Dokument scannen": "Scan document",
     "Noch keine Seite. Tippe auf „Seite aufnehmen“, um mit der Kamera zu beginnen.": "No page yet. Tap “Take photo” to start with the camera.",
-    "Seite aufnehmen": "Take photo"
+    "Seite aufnehmen": "Take photo",
+    "Auf {device} endgültig gelöscht.": "Permanently deleted on {device}.",
+    "Erstellt": "Created",
+    "Kopie wird auf {device} erstellt.": "Creating a copy on {device}.",
+    "Wird auf {device} kopiert.": "Copying on {device}.",
+    "Wird auf {device} verschoben.": "Moving on {device}.",
+    "Endgültig auf dem Gerät löschen? Das lässt sich nicht rückgängig machen (nicht in den Papierkorb).": "Permanently delete on the device? This cannot be undone (not moved to trash)."
   }
 }

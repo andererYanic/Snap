@@ -39,6 +39,8 @@ export function RemoteExplorer({ path, deviceName, navigate, notify }: {
   const [menu, setMenu] = useState<{ x: number; y: number; on: Row | null } | null>(null);
   const [naming, setNaming] = useState<{ mode: "mkdir" | "rename"; path: string; initial: string } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [clip, setClip] = useState<{ mode: "copy" | "cut"; share: string; paths: string[] } | null>(null);
+  const [details, setDetails] = useState<Row | null>(null);
   const gen = useRef(0);
   const coll = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
@@ -163,6 +165,32 @@ export function RemoteExplorer({ path, deviceName, navigate, notify }: {
       opError(e);
     }
   };
+
+  const runRemote = async (job: Promise<unknown>, done: string) => {
+    try {
+      await job;
+      notify(done);
+      setTimeout(reload, 700);
+    } catch (e) {
+      opError(e);
+    }
+  };
+
+  // Kopieren/Verschieben innerhalb derselben Freigabe über die geprüften Fern-Operationen.
+  const toClip = (mode: "copy" | "cut", row: Row) => share && setClip({ mode, share, paths: [relOf(row)] });
+  const paste = () => {
+    if (!clip || !share || clip.share !== share) return;
+    if (clip.mode === "copy") {
+      void runRemote(api.remoteCopy(device, share, clip.paths, curDir), t("Wird auf {device} kopiert.", { device: deviceName }));
+    } else {
+      void runRemote(api.remoteMove(device, share, clip.paths, curDir), t("Wird auf {device} verschoben.", { device: deviceName }));
+      setClip(null);
+    }
+  };
+  const duplicate = (row: Row) =>
+    share && void runRemote(api.remoteCopy(device, share, [relOf(row)], curDir), t("Kopie wird auf {device} erstellt.", { device: deviceName }));
+  const purgeRow = (row: Row) =>
+    share && void runRemote(api.remotePurge(device, share, [relOf(row)]), t("Auf {device} endgültig gelöscht.", { device: deviceName }));
 
   const crumbs = [deviceName, ...trail];
   return (
@@ -300,18 +328,48 @@ export function RemoteExplorer({ path, deviceName, navigate, notify }: {
                   >
                     <Icon.rename /> {t("Umbenennen")}
                   </button>
-                  <button className="danger" onClick={() => void trashRow(menu.on!)}>
-                    <Icon.trash /> {t("In den Papierkorb")}
-                  </button>
+                  <button onClick={() => toClip("copy", menu.on!)}><Icon.copy /> {t("Kopieren")}</button>
+                  <button onClick={() => toClip("cut", menu.on!)}><Icon.cut /> {t("Ausschneiden")}</button>
+                  <button onClick={() => duplicate(menu.on!)}><Icon.copy /> {t("Kopie erstellen")}</button>
+                  {clip && clip.share === share && <button onClick={paste}><Icon.paste /> {t("Einfügen")}</button>}
+                  <button onClick={() => setDetails(menu.on)}><Icon.eye /> {t("Details …")}</button>
+                  <hr />
+                  <button onClick={() => void trashRow(menu.on!)}><Icon.trash /> {t("In den Papierkorb")}</button>
+                  <button className="danger" onClick={() => purgeRow(menu.on!)}><Icon.trash /> {t("Endgültig löschen")}</button>
                 </>
               )}
             </>
           ) : (
-            <button onClick={() => setNaming({ mode: "mkdir", path: curDir, initial: t("Neuer Ordner") })}>
-              <Icon.newfolder /> {t("Neuer Ordner")}
-            </button>
+            <>
+              <button onClick={() => setNaming({ mode: "mkdir", path: curDir, initial: t("Neuer Ordner") })}>
+                <Icon.newfolder /> {t("Neuer Ordner")}
+              </button>
+              {clip && share && clip.share === share && <button onClick={paste}><Icon.paste /> {t("Einfügen")}</button>}
+            </>
           )}
         </ContextMenu>
+      )}
+
+      {details && createPortal(
+        <div className="overlay dim" onClick={() => setDetails(null)} onKeyDown={(e) => e.key === "Escape" && setDetails(null)} tabIndex={-1}>
+          <div className="dialog" onClick={(e) => e.stopPropagation()}>
+            <h2>{t("Details")}</h2>
+            <p className="strong">{details.kind === "dir" ? details.name : details.item.name}</p>
+            <div className="list">
+              <div className="line setting"><span className="muted small" style={{ minWidth: 120 }}>{t("Typ")}</span><span className="grow">{details.kind === "dir" ? t("Ordner") : t("Datei")}</span></div>
+              {details.kind === "file" && (
+                <>
+                  <div className="line setting"><span className="muted small" style={{ minWidth: 120 }}>{t("Größe")}</span><span className="grow">{humanSize(details.item.size)}</span></div>
+                  <div className="line setting"><span className="muted small" style={{ minWidth: 120 }}>{t("Erstellt")}</span><span className="grow">{formatDate(details.item.created_at)}</span></div>
+                </>
+              )}
+              <div className="line setting"><span className="muted small" style={{ minWidth: 120 }}>{t("Gerät")}</span><span className="grow">{deviceName}</span></div>
+              <div className="line setting"><span className="muted small" style={{ minWidth: 120 }}>{t("Pfad")}</span><span className="grow" style={{ userSelect: "text", wordBreak: "break-all" }}>{[share, relOf(details)].filter(Boolean).join("/")}</span></div>
+            </div>
+            <div className="line"><span className="grow" /><button className="btn primary" onClick={() => setDetails(null)}>{t("Schließen")}</button></div>
+          </div>
+        </div>,
+        document.body,
       )}
 
       {naming && createPortal(
