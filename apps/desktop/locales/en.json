@@ -982,6 +982,7 @@
     "Erstellt": "Created",
     "Kopie wird auf {device} erstellt.": "Creating a copy on {device}.",
     "Wird auf {device} kopiert.": "Copying on {device}.",
-    "Wird auf {device} verschoben.": "Moving on {device}."
+    "Wird auf {device} verschoben.": "Moving on {device}.",
+    "Endgültig auf dem Gerät löschen? Das lässt sich nicht rückgängig machen (nicht in den Papierkorb).": "Permanently delete on the device? This cannot be undone (not moved to trash)."
   }
 }
