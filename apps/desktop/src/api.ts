@@ -170,6 +170,9 @@ export const api = {
   /** Ordner auf einem Gerät anlegen. */
   remoteMkdir: (device: string, share: string, parent: string, name: string) =>
     invoke<unknown>("remote_mkdir", { device, share, parent, name }),
+  /** Lokale Dateien (nativer Dialog) auf die Freigabe eines Geräts hochladen. */
+  uploadToDevice: (device: string, share: string, destDir: string) =>
+    invoke<{ queued: number }>("upload_to_device", { device, share, destDir }),
   /** Datei/Ordner auf einem Gerät umbenennen. */
   remoteRename: (device: string, share: string, path: string, newName: string) =>
     invoke<unknown>("remote_rename", { device, share, path, newName }),

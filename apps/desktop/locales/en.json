@@ -971,6 +971,8 @@
     "Vorschaubild abgerufen": "Thumbnail accessed",
     "Was gekoppelte Geräte getan haben – nur auf diesem Gerät gespeichert.": "What paired devices have done – stored only on this device.",
     "abgelehnt": "denied",
+    "Zum Senden zuerst eine Freigabe öffnen": "Open a share first to send",
+    "{n} Datei(en) werden gesendet.": "Sending {n} file(s).",
     "Als PDF": "As PDF",
     "Aufnahme fehlgeschlagen.": "Capture failed.",
     "Dokument scannen": "Scan document",

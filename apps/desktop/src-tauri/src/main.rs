@@ -109,6 +109,7 @@ fn main() {
             commands::create_file,
             commands::new_office,
             commands::create_symlink,
+            commands::upload_to_device,
             commands::trash,
             commands::undo,
             commands::trash_restore,

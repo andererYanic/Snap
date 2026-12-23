@@ -193,6 +193,36 @@ pub async fn create_symlink(d: State<'_, Daemon>, parent: String, name: String, 
     file_op(&d, FileOp::CreateSymlink { parent: ui_path(&parent)?, name, target: ui_path(&target)? }).await
 }
 
+/// Lokale Dateien über den nativen Dialog wählen und auf die Freigabe eines gekoppelten Geräts
+/// hochladen (das Zielgerät zieht den Inhalt – geprüfte Upload-Schnittstelle, kein neuer Datenweg).
+#[tauri::command]
+pub async fn upload_to_device(
+    app: AppHandle,
+    d: State<'_, Daemon>,
+    device: String,
+    share: String,
+    dest_dir: String,
+) -> UiResult<Value> {
+    let app2 = app.clone();
+    let picked = tokio::task::spawn_blocking(move || {
+        app2.dialog().file().set_title(tr("Auf Gerät senden", &[])).blocking_pick_files()
+    })
+    .await
+    .unwrap_or(None);
+    let Some(files) = picked else { return Err(cancelled()) };
+    let list: Vec<std::path::PathBuf> = files.into_iter().filter_map(|f| f.into_path().ok()).collect();
+    if list.is_empty() {
+        return Err(cancelled());
+    }
+    let mut queued = 0u32;
+    for path in list {
+        d.request(Request::Upload { device: device.clone(), share: share.clone(), dest_dir: dest_dir.clone(), path })
+            .await?;
+        queued += 1;
+    }
+    Ok(serde_json::json!({ "queued": queued }))
+}
+
 /// In den Papierkorb – wiederherstellbar, daher ohne Rückfrage (wie in gängigen Dateimanagern).
 #[tauri::command]
 pub async fn trash(d: State<'_, Daemon>, items: Vec<String>) -> UiResult<Value> {

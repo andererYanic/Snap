@@ -179,6 +179,20 @@ export function RemoteExplorer({ path, deviceName, navigate, notify }: {
         >
           <Icon.newfolder />
         </button>
+        <button
+          className="iconbtn"
+          disabled={!share}
+          onClick={() => {
+            if (!share) return;
+            api
+              .uploadToDevice(device, share, curDir)
+              .then((r) => notify(t("{n} Datei(en) werden gesendet.", { n: r.queued })))
+              .catch((e) => { if (!isCancelled(e)) notify(errorText(e), true); });
+          }}
+          title={share ? t("Auf Gerät senden …") : t("Zum Senden zuerst eine Freigabe öffnen")}
+        >
+          <Icon.devices />
+        </button>
         <button className="iconbtn" onClick={reload} title={t("Aktualisieren")}>
           <Icon.refresh />
         </button>
