@@ -72,6 +72,9 @@ fn main() {
         if std::env::var_os("WEBKIT_DISABLE_COMPOSITING_MODE").is_none() {
             std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1");
         }
+        // Beim allerersten Start den Hintergrunddienst standardmäßig in den Autostart setzen
+        // (Nutzerwunsch). Danach steuert der Nutzer den Schalter selbst.
+        commands::ensure_autostart_default();
     }
 
     let daemon = match Daemon::from_config() {

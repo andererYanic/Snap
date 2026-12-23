@@ -990,6 +990,7 @@
     "Upload fehlgeschlagen – das lokale Original bleibt erhalten.": "Upload failed – the local original is kept.",
     "{n} Datei(en) werden verschoben – das Original wird erst nach fertigem Upload lokal gelöscht.": "Moving {n} file(s) – the original is deleted locally only after the upload completes.",
     "Erstellt …": "Creating …",
-    "„{name}“ wird auf {device} angelegt.": "Creating “{name}” on {device}."
+    "„{name}“ wird auf {device} angelegt.": "Creating “{name}” on {device}.",
+    "Standardmäßig an: Ein Autostart-Eintrag sorgt dafür, dass der Hintergrunddienst (Abgleich mit deinen Geräten, Erreichbarkeit) nach dem Anmelden läuft – ohne das Fenster zu öffnen. Du kannst das hier jederzeit abschalten.": "On by default: an autostart entry keeps the background service (syncing with your devices, reachability) running after you log in — without opening the window. You can turn this off here at any time."
   }
 }

@@ -501,7 +501,7 @@ function AutostartPanel({ notify }: { notify: Notify }) {
           {t("Snap-Dienst bei der Anmeldung starten")}
         </label>
       </div>
-      <p className="muted small">{t("Legt einen Autostart-Eintrag an, damit der Hintergrunddienst (Abgleich mit deinen Geräten, Erreichbarkeit) nach dem Anmelden läuft – ohne das Fenster zu öffnen.")}</p>
+      <p className="muted small">{t("Standardmäßig an: Ein Autostart-Eintrag sorgt dafür, dass der Hintergrunddienst (Abgleich mit deinen Geräten, Erreichbarkeit) nach dem Anmelden läuft – ohne das Fenster zu öffnen. Du kannst das hier jederzeit abschalten.")}</p>
     </section>
   );
 }
