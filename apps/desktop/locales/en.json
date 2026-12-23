@@ -2,6 +2,7 @@
   "name": "English",
   "locale": "en-GB",
   "strings": {
+    "Diese Grafik ist zu verschachtelt und wird aus Sicherheitsgründen nicht gezeichnet. Du kannst den Quelltext ansehen.": "This graphic is too deeply nested and is not drawn for security reasons. You can view the source.",
     " · Passwort": " · password",
     "PDF erzeugen": "creating the PDF",
     "PDF speichern": "saving the PDF",
