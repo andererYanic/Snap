@@ -197,6 +197,12 @@ export const api = {
   /** Dateien/Ordner auf einem Gerät endgültig löschen (fragt nativ nach). */
   remotePurge: (device: string, share: string, paths: string[]) =>
     invoke<unknown>("remote_purge", { device, share, paths }),
+  /** Öffentlichen Freigabe-Link für eine Serverdatei erstellen. */
+  remoteLinkCreate: (device: string, share: string, path: string, days: number | null, maxDownloads: number | null, password: string | null) =>
+    invoke<LinkInfo>("remote_link_create", { device, share, path, days, maxDownloads, password }),
+  /** Leere Datei/Office-Datei direkt auf einem Gerät anlegen (kind: txt|docx|xlsx|pptx). */
+  createOnDevice: (device: string, share: string, destDir: string, name: string, kind: "txt" | "docx" | "xlsx" | "pptx") =>
+    invoke<unknown>("create_on_device", { device, share, destDir, name, kind }),
   /** Datei/Ordner auf einem Gerät in den Papierkorb legen. */
   remoteTrash: (device: string, share: string, path: string) =>
     invoke<unknown>("remote_trash", { device, share, path }),

@@ -176,6 +176,8 @@ fn main() {
             commands::remote_copy,
             commands::remote_move,
             commands::remote_purge,
+            commands::remote_link_create,
+            commands::create_on_device,
             commands::clipboard_send,
             commands::share_list,
             commands::share_all,
