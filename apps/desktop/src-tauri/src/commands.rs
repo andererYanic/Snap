@@ -214,13 +214,26 @@ pub async fn upload_to_device(
     if list.is_empty() {
         return Err(cancelled());
     }
-    let mut queued = 0u32;
+    let mut paths: Vec<String> = Vec::new();
     for path in list {
-        d.request(Request::Upload { device: device.clone(), share: share.clone(), dest_dir: dest_dir.clone(), path })
-            .await?;
-        queued += 1;
+        d.request(Request::Upload {
+            device: device.clone(),
+            share: share.clone(),
+            dest_dir: dest_dir.clone(),
+            path: path.clone(),
+        })
+        .await?;
+        paths.push(path.to_string_lossy().into_owned());
     }
-    Ok(serde_json::json!({ "queued": queued }))
+    // Die Pfade kommen zurück, damit die Oberfläche beim „Verschieben“ das lokale Original erst
+    // nach bestätigtem Upload (Status „done“) in den Papierkorb legen kann.
+    Ok(serde_json::json!({ "queued": paths.len(), "paths": paths }))
+}
+
+/// Laufende/abgeschlossene Uploads (für „Verschieben“: lokale Datei erst nach „done“ löschen).
+#[tauri::command]
+pub async fn upload_list(d: State<'_, Daemon>) -> UiResult<Value> {
+    d.request(Request::UploadList).await
 }
 
 /// In den Papierkorb – wiederherstellbar, daher ohne Rückfrage (wie in gängigen Dateimanagern).
