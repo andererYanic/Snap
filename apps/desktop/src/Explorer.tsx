@@ -9,6 +9,7 @@ import type { Clipboard, Tab, Toast } from "./App";
 import { FileGlyph, Icon } from "./icons";
 import { LinkDialog, VersionsDialog } from "./Tools";
 import { DropSendDialog } from "./Drop";
+import * as places from "./places";
 
 interface Item {
   path: string;
@@ -67,6 +68,13 @@ export default function Explorer({ tab, home, event, clip, setClip, notify, navi
   const [searching, setSearching] = useState<string | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; on: Item | null } | null>(null);
+  // Favoriten (lokal), damit das Kontextmenü „hinzufügen“ bzw. „entfernen“ anbieten kann.
+  const [favs, setFavs] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    const load = () => places.favorites().then((l) => setFavs(new Set(l.map((x) => x.path))));
+    load();
+    return places.subscribe(load);
+  }, []);
   const [editAddress, setEditAddress] = useState(false);
   const [progress, setProgress] = useState<{ job: number; pct: number } | null>(null);
   const [preview, setPreview] = useState<{ item: Item; video?: string } | null>(null);
@@ -206,6 +214,7 @@ export default function Explorer({ tab, home, event, clip, setClip, notify, navi
   // ------------------------------------------------------------ Aktionen
   const open = (it: Item) => {
     if (it.trash) return;
+    if (!it.dir) places.noteOpened({ path: it.path, name: it.name, dir: false });
     if (it.dir) navigate("folder", it.path);
     else if (isImage(it.name)) setPreview({ item: it });
     else if (isVideo(it.name)) api.streamUrl(it.path).then((s) => setPreview({ item: it, video: s.url })).catch(fail);
@@ -223,10 +232,15 @@ export default function Explorer({ tab, home, event, clip, setClip, notify, navi
 
   const trash = (list: Item[]) => {
     if (!list.length) return;
+    places.forget(list.map((i) => i.path));
     run(api.trash(list.map((i) => i.path)), list.length === 1 ? t("„{name}“ in den Papierkorb verschoben – Strg+Z macht es rückgängig.", { name: list[0].name }) : t("{n} Elemente in den Papierkorb verschoben – Strg+Z macht es rückgängig.", { n: list.length }));
   };
 
-  const deleteForever = (list: Item[]) => list.length && run(api.deletePermanently(list.map((i) => i.path)));
+  const deleteForever = (list: Item[]) => {
+    if (!list.length) return;
+    places.forget(list.map((i) => i.path));
+    run(api.deletePermanently(list.map((i) => i.path)));
+  };
 
   const newFolder = async () => {
     let name = t("Neuer Ordner");
@@ -539,6 +553,11 @@ export default function Explorer({ tab, home, event, clip, setClip, notify, navi
             <>
               <button onClick={() => open(menu.on!)}><Icon.open /> {t("Öffnen")}</button>
               {menu.on.dir && <button onClick={() => openTab("folder", menu.on!.path)}><Icon.plus /> {t("In neuem Tab öffnen")}</button>}
+              {selected.length === 1 && (
+                <button onClick={() => places.toggleFavorite({ path: menu.on!.path, name: menu.on!.name, dir: menu.on!.dir })}>
+                  {favs.has(menu.on.path) ? <><Icon.starFilled /> {t("Aus Favoriten entfernen")}</> : <><Icon.star /> {t("Zu Favoriten hinzufügen")}</>}
+                </button>
+              )}
               {searching !== null && <button onClick={() => navigate("folder", parentOf(menu.on!.path) ?? "/")}><Icon.up /> {t("Speicherort öffnen")}</button>}
               <hr />
               <button onClick={() => setClip({ mode: "cut", paths: selected.map((i) => i.path) })}><Icon.cut /> {t("Ausschneiden")} <span className="key">{t("Strg+X")}</span></button>

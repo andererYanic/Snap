@@ -1737,6 +1737,18 @@ test('SVG: Skripte, Ereignisse und Verweise nach außen werden entfernt', () => 
   expect(sanitizeSvg('<html>kein svg</html>')).toBeNull();
 });
 
+test('SVG: zu tief verschachtelte oder element-reiche Grafiken werden abgelehnt (DoS-Schutz)', () => {
+  const { svgTooComplex } = require('../src/SvgViewer');
+  // Normale Grafik: in Ordnung
+  expect(svgTooComplex('<svg><g><rect/></g><circle/></svg>')).toBe(false);
+  // Selbstschließende Tags zählen nicht zur Tiefe
+  expect(svgTooComplex('<svg>' + '<rect/>'.repeat(500) + '</svg>')).toBe(false);
+  // Sehr tief verschachtelt: abgelehnt
+  expect(svgTooComplex('<svg>' + '<g>'.repeat(300) + '</g>'.repeat(300) + '</svg>')).toBe(true);
+  // Sehr viele Elemente: abgelehnt
+  expect(svgTooComplex('<svg>' + '<g></g>'.repeat(20001) + '</svg>')).toBe(true);
+});
+
 test('Untertitel neben dem Video werden gefunden', () => {
   const { subtitleTracks } = require('../src/Viewer');
   const tracks = subtitleTracks('/sd/Filme/Mein Film (2024).mkv', [

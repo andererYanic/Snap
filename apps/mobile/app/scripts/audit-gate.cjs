@@ -10,24 +10,45 @@
 //
 // Akzeptierte Advisories (mit Begründung), regelmäßig zu überprüfen:
 //
-//   GHSA-4x64-245j-54h4 | css-what | CSS-Injection über rohe Selektor-Delimiter
-//   GHSA-2xp8-p559-r942 | css-what | Stack-Overflow bei tief verschachtelten Selektoren
-//   GHSA-9j36-46c5-8qff | css-what | Stack-Exhaustion beim Serialisieren tiefer ASTs
+//   css-what:
+//   GHSA-4x64-245j-54h4 | CSS-Injection über rohe Selektor-Delimiter
+//   GHSA-2xp8-p559-r942 | Stack-Overflow bei tief verschachtelten Selektoren
+//   GHSA-9j36-46c5-8qff | Stack-Exhaustion beim Serialisieren tiefer ASTs
+//   domutils:
+//   GHSA-42h4-gpjh-8xhf | removeSubsets() verbraucht bei vielen Knoten viel CPU
+//   GHSA-qx47-vpjg-465w | find()/findAll() quadratisch bei tiefer Verschachtelung
+//   GHSA-f3vc-4w2g-4762 | Stack-Overflow bei der Textextraktion
+//   GHSA-5pwf-qwq7-cwxj | Stack-Overflow in findOne()/existsOne()/getElementById()
+//   GHSA-pvqx-4ghw-x6gp | Positionsvergleich tiefer Knoten quadratisch
+//   GHSA-67qx-9g9r-35qr | getFeed() vervielfacht Medienobjekte (RSS; hier nicht genutzt)
 //
-// Kette: react-native-svg → css-select@5 → css-what@6 (verwundbar <= 8.0.0).
-// Gepatcht erst in css-what 8.1.0, das css-select 7 voraussetzt (zwei Major-
-// Sprünge). react-native-svg bindet fest css-select ^5 mit eigenem, für die
-// css-select-5-Schnittstelle geschriebenen Adapter; ein Override auf css-select 7
-// kann die SVG-<style>-Verarbeitung zur Laufzeit brechen. Auch das neueste
-// react-native-svg (15.16.2) nutzt weiter css-select 5 – kein Upstream-Fix.
-// Ausnutzbarkeit hier gering: css-select/css-what parsen nur die mitgelieferten
-// eigenen SVGs der App, keinen angreiferkontrollierten Input.
-// Freigabe des Nutzers vom 2026-12-12. Entfernen, sobald react-native-svg
-// upstream auf css-select 7 / css-what >= 8.1.0 wechselt.
+// Kette: react-native-svg → css-select@5 → css-what@6 / domutils@3 (Fixes erst in
+// domutils@4 bzw. css-what 8.1.0, die css-select@7 voraussetzen – zwei Major-Sprünge).
+// react-native-svg bindet fest css-select ^5 mit eigenem, für dessen Schnittstelle
+// geschriebenen Adapter; ein Override auf css-select 7 / domutils 4 kann die
+// SVG-<style>-Verarbeitung zur Laufzeit brechen. Auch das neueste react-native-svg
+// (15.16.x) nutzt weiter css-select 5 – kein Upstream-Fix.
+//
+// Ehrliche Einordnung (korrigiert gegenüber 2026-12-12): Der SVG-Betrachter der App
+// (SvgViewer, SvgXml) rendert AUCH fremde, vom Nutzer geöffnete SVG-Dateien – der
+// Inhalt ist also potenziell angreiferkontrolliert. ALLE diese Advisories sind jedoch
+// reine Denial-of-Service (hohe CPU, Stacküberlauf, quadratische Zeit bei absichtlich
+// tief verschachtelten/element-reichen Dokumenten): schlimmstenfalls hängt oder stürzt
+// das Rendern, kein Codeausführen, kein Datenabfluss. Entschärft durch zwei Grenzen vor
+// SvgXml: readText begrenzt auf 2 MB, und svgTooComplex() lehnt Grafiken mit zu großer
+// Verschachtelungstiefe (> 256) oder Elementzahl (> 20 000) ab.
+// Freigabe des Nutzers vom 2026-12-23. Entfernen, sobald react-native-svg upstream auf
+// css-select 7 / css-what >= 8.1.0 / domutils 4 wechselt.
 const ALLOWLIST = new Map([
-  ["GHSA-4x64-245j-54h4", "css-what: CSS-Injection (nur eigene SVGs) – Freigabe 2026-12-12"],
-  ["GHSA-2xp8-p559-r942", "css-what: Stack-Overflow (nur eigene SVGs) – Freigabe 2026-12-12"],
-  ["GHSA-9j36-46c5-8qff", "css-what: Stack-Exhaustion (nur eigene SVGs) – Freigabe 2026-12-12"],
+  ["GHSA-4x64-245j-54h4", "css-what: CSS-Injection, DoS-only, Guard in SvgViewer – Freigabe 2026-12-23"],
+  ["GHSA-2xp8-p559-r942", "css-what: Stack-Overflow, DoS-only, Guard in SvgViewer – Freigabe 2026-12-23"],
+  ["GHSA-9j36-46c5-8qff", "css-what: Stack-Exhaustion, DoS-only, Guard in SvgViewer – Freigabe 2026-12-23"],
+  ["GHSA-42h4-gpjh-8xhf", "domutils: CPU-Erschöpfung, DoS-only, Guard in SvgViewer – Freigabe 2026-12-23"],
+  ["GHSA-qx47-vpjg-465w", "domutils: quadratische Zeit, DoS-only, Guard in SvgViewer – Freigabe 2026-12-23"],
+  ["GHSA-f3vc-4w2g-4762", "domutils: Stack-Overflow, DoS-only, Guard in SvgViewer – Freigabe 2026-12-23"],
+  ["GHSA-5pwf-qwq7-cwxj", "domutils: Stack-Overflow, DoS-only, Guard in SvgViewer – Freigabe 2026-12-23"],
+  ["GHSA-pvqx-4ghw-x6gp", "domutils: quadratische Zeit, DoS-only, Guard in SvgViewer – Freigabe 2026-12-23"],
+  ["GHSA-67qx-9g9r-35qr", "domutils: getFeed (RSS, hier nicht genutzt), DoS-only – Freigabe 2026-12-23"],
 ]);
 
 // Schwellwert wie beim bisherigen `--audit-level=moderate`.

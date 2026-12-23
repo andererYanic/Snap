@@ -480,3 +480,7 @@ label { display: inline-flex; align-items: center; gap: 6px; margin-right: 18px;
   .r-profil { background: transparent; box-shadow: none; }
   .r-items thead th, .r-total td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Text-Schaltfläche, die wie ein Link aussieht (z. B. „Zuletzt verwendet“). */
+.linkbtn { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.linkbtn:hover { text-decoration: underline; }
