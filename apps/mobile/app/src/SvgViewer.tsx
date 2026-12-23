@@ -32,6 +32,40 @@ export function sanitizeSvg(src: string): string | null {
   return /<svg[\s>]/i.test(s) ? s : null;
 }
 
+// Schutzgrenze gegen Denial-of-Service: react-native-svg wertet CSS-Selektoren über die
+// SVG-Struktur aus (css-select/css-what/domutils). Absichtlich sehr tief verschachtelte oder
+// element-reiche Grafiken können dabei die CPU oder den Aufruf-Stapel erschöpfen (bekannte
+// Advisories dieser Kette). Da der Betrachter fremde Dateien öffnet, zählt der Inhalt als
+// feindlich: zu komplexe Grafiken werden gar nicht erst gezeichnet. (Die Größe begrenzt bereits
+// `readText` auf 2 MB.)
+const MAX_DEPTH = 256;
+const MAX_ELEMENTS = 20_000;
+
+/** Prüft Verschachtelungstiefe und Elementzahl. `true` = zu komplex zum sicheren Zeichnen. */
+export function svgTooComplex(xml: string): boolean {
+  const tag = /<(\/?)([a-zA-Z][\w:-]*)([^>]*?)(\/?)>/g;
+  let depth = 0;
+  let maxDepth = 0;
+  let elements = 0;
+  let m: RegExpExecArray | null;
+  while ((m = tag.exec(xml)) !== null) {
+    const closing = m[1] === '/';
+    const selfClosing = m[4] === '/';
+    if (closing) {
+      if (depth > 0) depth -= 1;
+      continue;
+    }
+    elements += 1;
+    if (elements > MAX_ELEMENTS) return true;
+    if (!selfClosing) {
+      depth += 1;
+      if (depth > maxDepth) maxDepth = depth;
+      if (maxDepth > MAX_DEPTH) return true;
+    }
+  }
+  return false;
+}
+
 export default function SvgViewer({ path, name, theme, onClose, onSource }: {
   path: string; name: string; theme: Theme; onClose: () => void; onSource: () => void;
 }) {
@@ -44,7 +78,12 @@ export default function SvgViewer({ path, name, theme, onClose, onSource }: {
       .then((r) => setSrc(r.truncated ? 'error' : r.text))
       .catch(() => setSrc('error'));
   }, [path]);
-  const xml = useMemo(() => (src && src !== 'error' ? sanitizeSvg(src) : null), [src]);
+  const xml = useMemo<string | null | 'complex'>(() => {
+    if (!src || src === 'error') return null;
+    const clean = sanitizeSvg(src);
+    if (!clean) return null;
+    return svgTooComplex(clean) ? 'complex' : clean;
+  }, [src]);
   return (
     <Modal visible animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={s.root}>
@@ -60,6 +99,8 @@ export default function SvgViewer({ path, name, theme, onClose, onSource }: {
         </View>
         {src === null ? (
           <ActivityIndicator style={s.grow} color={theme.accent as string} />
+        ) : xml === 'complex' ? (
+          <Text style={s.note}>{t('Diese Grafik ist zu verschachtelt und wird aus Sicherheitsgründen nicht gezeichnet. Du kannst den Quelltext ansehen.')}</Text>
         ) : xml ? (
           <View style={s.canvas}>
             <SvgXml xml={xml} width={width - 32} height={height - 160} onError={() => setSrc('error')} />
