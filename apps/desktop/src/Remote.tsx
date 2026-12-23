@@ -4,7 +4,7 @@
 // Fern-Operationen auf dem anderen Gerät (dort rechtegeprüft).
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { api, errorText, formatDate, humanSize, isCancelled, type RemoteDirPage, type RemoteFile } from "./api";
+import { api, errorText, formatDate, humanSize, isCancelled, onDaemonEvent, type RemoteDirPage, type RemoteFile } from "./api";
 import { ContextMenu } from "./Explorer";
 import { t } from "./i18n";
 import { FileGlyph, Icon } from "./icons";
@@ -88,6 +88,48 @@ export function RemoteExplorer({ path, deviceName, navigate, notify }: {
 
   // Pfad einer Zeile innerhalb der Freigabe (ohne führenden Freigabe-Namen).
   const relOf = (row: Row) => [curDir, row.kind === "dir" ? row.name : row.item.name].filter(Boolean).join("/");
+
+  // „Verschieben“: nach dem Hochladen das lokale Original NUR löschen, wenn der Upload wirklich
+  // fertig ist. Bis dahin gemerkte Pfade stehen hier; der Upload-Status kommt per Ereignis.
+  // Sicheres Ausfallverhalten: ohne bestätigtes „done“ wird nie gelöscht (dann wie Kopieren).
+  const movePending = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    const subP = onDaemonEvent((ev) => {
+      if ((ev as { type: string }).type !== "UploadChanged" || movePending.current.size === 0) return;
+      api
+        .uploadList()
+        .then((r) => {
+          for (const row of r.items) {
+            if (!movePending.current.has(row.local_path)) continue;
+            if (row.state === "done") {
+              movePending.current.delete(row.local_path);
+              api.trash([row.local_path]).then(() => notify(t("Hochgeladen – das lokale Original ist in den Papierkorb gewandert."))).catch(() => {});
+            } else if (row.state === "failed") {
+              movePending.current.delete(row.local_path);
+              notify(t("Upload fehlgeschlagen – das lokale Original bleibt erhalten."), true);
+            }
+          }
+        })
+        .catch(() => {});
+    });
+    return () => void subP.then((un) => un());
+  }, [notify]);
+
+  const sendFiles = async (move: boolean) => {
+    if (!share) return;
+    try {
+      const r = await api.uploadToDevice(device, share, curDir);
+      if (r.queued === 0) return;
+      if (move) r.paths.forEach((p) => movePending.current.add(p));
+      notify(
+        move
+          ? t("{n} Datei(en) werden verschoben – das Original wird erst nach fertigem Upload lokal gelöscht.", { n: r.queued })
+          : t("{n} Datei(en) werden gesendet.", { n: r.queued }),
+      );
+    } catch (e) {
+      if (!isCancelled(e)) notify(errorText(e), true);
+    }
+  };
 
   const opError = (e: unknown) => {
     const code = (e as { code?: string })?.code;
@@ -210,16 +252,18 @@ export function RemoteExplorer({ path, deviceName, navigate, notify }: {
         <button
           className="iconbtn"
           disabled={!share}
-          onClick={() => {
-            if (!share) return;
-            api
-              .uploadToDevice(device, share, curDir)
-              .then((r) => notify(t("{n} Datei(en) werden gesendet.", { n: r.queued })))
-              .catch((e) => { if (!isCancelled(e)) notify(errorText(e), true); });
-          }}
-          title={share ? t("Auf Gerät senden …") : t("Zum Senden zuerst eine Freigabe öffnen")}
+          onClick={() => void sendFiles(false)}
+          title={share ? t("Auf Gerät senden (kopieren) …") : t("Zum Senden zuerst eine Freigabe öffnen")}
         >
           <Icon.devices />
+        </button>
+        <button
+          className="iconbtn"
+          disabled={!share}
+          onClick={() => void sendFiles(true)}
+          title={share ? t("Auf Gerät verschieben (Original nach Upload in den Papierkorb) …") : t("Zum Senden zuerst eine Freigabe öffnen")}
+        >
+          <Icon.cut />
         </button>
         <button className="iconbtn" onClick={reload} title={t("Aktualisieren")}>
           <Icon.refresh />

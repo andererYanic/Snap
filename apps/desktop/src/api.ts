@@ -109,6 +109,16 @@ export interface AuditEntry {
   detail: string | null;
 }
 
+export interface UploadRow {
+  id: number;
+  device: string;
+  share: string;
+  dest_dir: string;
+  local_path: string;
+  state: string;
+  last_error: string | null;
+}
+
 export const api = {
   places: () => invoke<Place[]>("places"),
   listDir: (path: string, showHidden: boolean, offset = 0) =>
@@ -170,9 +180,11 @@ export const api = {
   /** Ordner auf einem Gerät anlegen. */
   remoteMkdir: (device: string, share: string, parent: string, name: string) =>
     invoke<unknown>("remote_mkdir", { device, share, parent, name }),
-  /** Lokale Dateien (nativer Dialog) auf die Freigabe eines Geräts hochladen. */
+  /** Lokale Dateien (nativer Dialog) auf die Freigabe eines Geräts hochladen; gibt die gewählten Pfade zurück. */
   uploadToDevice: (device: string, share: string, destDir: string) =>
-    invoke<{ queued: number }>("upload_to_device", { device, share, destDir }),
+    invoke<{ queued: number; paths: string[] }>("upload_to_device", { device, share, destDir }),
+  /** Laufende/abgeschlossene Uploads (für „Verschieben“: lokal erst nach „done“ löschen). */
+  uploadList: () => invoke<{ items: UploadRow[] }>("upload_list"),
   /** Datei/Ordner auf einem Gerät umbenennen. */
   remoteRename: (device: string, share: string, path: string, newName: string) =>
     invoke<unknown>("remote_rename", { device, share, path, newName }),
