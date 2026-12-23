@@ -660,6 +660,25 @@ class SnapCoreModule(private val ctx: ReactApplicationContext) : ReactContextBas
   }
 
   private val FONT_REQUEST = 4711
+  private val SCAN_REQUEST = 4712
+  private var scanPromise: com.facebook.react.bridge.Promise? = null
+  private var scanFile: java.io.File? = null
+
+  private val scanCapture = object : com.facebook.react.bridge.BaseActivityEventListener() {
+    override fun onActivityResult(activity: android.app.Activity, requestCode: Int, resultCode: Int, data: Intent?) {
+      if (requestCode != SCAN_REQUEST) return
+      val p = scanPromise ?: return
+      scanPromise = null
+      val file = scanFile
+      scanFile = null
+      if (resultCode != android.app.Activity.RESULT_OK || file == null || !file.exists() || file.length() == 0L) {
+        file?.delete()
+        return p.resolve(null)
+      }
+      p.resolve(file.absolutePath)
+    }
+  }
+
   private var fontPromise: Promise? = null
   private val fontPicker = object : com.facebook.react.bridge.BaseActivityEventListener() {
     override fun onActivityResult(activity: android.app.Activity, requestCode: Int, resultCode: Int, data: Intent?) {
@@ -683,6 +702,50 @@ class SnapCoreModule(private val ctx: ReactApplicationContext) : ReactContextBas
   }
 
   /** Systemdialog „Datei auswählen“ für eine TTF/OTF-Schrift (ohne Google-Dienste). */
+  /** Datei (z. B. gescanntes JPEG) als Base64 lesen – für die PDF-Erzeugung mit pdf-lib. */
+  @ReactMethod
+  fun readBase64(path: String, maxBytes: Double, promise: Promise) {
+    scope.launch {
+      try {
+        val f = java.io.File(path)
+        val limit = maxBytes.toLong().coerceIn(1, 40L * 1024 * 1024)
+        if (f.length() > limit) throw IllegalArgumentException("Datei zu groß.")
+        val bytes = f.readBytes()
+        promise.resolve(android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP))
+      } catch (e: Throwable) {
+        promise.reject("read", e.message ?: "Datei nicht lesbar.")
+      }
+    }
+  }
+
+  /** Eine Seite mit der System-Kamera aufnehmen (ACTION_IMAGE_CAPTURE – keine Google-Dienste,
+   *  keine Kamera-Bibliothek). Das Ergebnis-JPEG liegt im App-Cache (scan/); Pfad oder null. */
+  @ReactMethod
+  fun scanCapture(promise: Promise) {
+    val activity = ctx.currentActivity ?: return promise.reject("scan", "App ist nicht im Vordergrund.")
+    if (scanPromise != null) return promise.reject("scan", "Aufnahme läuft bereits.")
+    try {
+      val dir = java.io.File(ctx.cacheDir, "scan").apply { mkdirs() }
+      val file = java.io.File(dir, "scan-${System.currentTimeMillis()}.jpg")
+      val uri = contentUri(file)
+      val intent = Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
+        .putExtra(android.provider.MediaStore.EXTRA_OUTPUT, uri)
+        .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      if (intent.resolveActivity(ctx.packageManager) == null) {
+        return promise.reject("scan", "Keine Kamera-App gefunden.")
+      }
+      scanPromise = promise
+      scanFile = file
+      ctx.removeActivityEventListener(scanCapture)
+      ctx.addActivityEventListener(scanCapture)
+      activity.startActivityForResult(intent, SCAN_REQUEST)
+    } catch (e: Throwable) {
+      scanPromise = null
+      scanFile = null
+      promise.reject("scan", e.message ?: e.toString())
+    }
+  }
+
   @ReactMethod
   fun pickFont(promise: Promise) {
     val activity = ctx.currentActivity ?: return promise.reject("font", "App ist nicht im Vordergrund.")

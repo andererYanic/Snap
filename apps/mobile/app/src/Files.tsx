@@ -25,6 +25,7 @@ import { ApkSheet, isApk } from './Apk';
 import ArchiveViewer, { isArchiveListable } from './ArchiveViewer';
 import StoragePage from './Storage';
 import Invoices from './Invoices';
+import Scanner from './Scanner';
 import SendToDevice from './SendToDevice';
 import SvgViewer, { isSvg } from './SvgViewer';
 import { planRename, renameProblem, type RenameMode } from './rename';
@@ -160,6 +161,7 @@ export default function Files({ theme, root, notify, selectionChanged, bottomSlo
   const [storage, setStorage] = useState<{ total: number; free: number } | null>(null);
   const [analyze, setAnalyze] = useState(false);
   const [invoice, setInvoice] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const [sendTo, setSendTo] = useState<string[] | null>(null);
   const [folders, setFolders] = useState<[string, string][]>([]);
   // Favoriten und zuletzt geöffnete Dateien (lokal)
@@ -1205,6 +1207,7 @@ export default function Files({ theme, root, notify, selectionChanged, bottomSlo
           { icon: 'folder', label: t('Neuer Ordner'), onPress: () => setNaming({ mode: 'folder', value: t('Neuer Ordner') }) },
           { icon: 'document', label: t('Neue Textdatei'), onPress: () => setNaming({ mode: 'file', value: `${t('Neue Textdatei')}.txt` }) },
           { icon: 'edit', label: t('Neue Rechnung'), onPress: () => setInvoice(true) },
+          { icon: 'scanText', label: t('Dokument scannen'), onPress: () => setScanning(true) },
         ]}
       />
       <BottomSheet visible={sheet === 'more'} theme={theme} onClose={() => setSheet(null)} actions={moreActions} />
@@ -1276,6 +1279,7 @@ export default function Files({ theme, root, notify, selectionChanged, bottomSlo
       )}
 
       {invoice && <Invoices theme={theme} notify={notify} onClose={() => setInvoice(false)} />}
+      {scanning && <Scanner theme={theme} notify={(msg) => notify(msg)} onClose={() => { setScanning(false); load(); }} />}
 
       {sendTo && <SendToDevice paths={sendTo} theme={theme} notify={notify} onClose={() => setSendTo(null)} />}
 

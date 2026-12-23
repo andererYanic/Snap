@@ -972,6 +972,11 @@
     "Was gekoppelte Geräte getan haben – nur auf diesem Gerät gespeichert.": "What paired devices have done – stored only on this device.",
     "abgelehnt": "denied",
     "Zum Senden zuerst eine Freigabe öffnen": "Open a share first to send",
-    "{n} Datei(en) werden gesendet.": "Sending {n} file(s)."
+    "{n} Datei(en) werden gesendet.": "Sending {n} file(s).",
+    "Als PDF": "As PDF",
+    "Aufnahme fehlgeschlagen.": "Capture failed.",
+    "Dokument scannen": "Scan document",
+    "Noch keine Seite. Tippe auf „Seite aufnehmen“, um mit der Kamera zu beginnen.": "No page yet. Tap “Take photo” to start with the camera.",
+    "Seite aufnehmen": "Take photo"
   }
 }

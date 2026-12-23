@@ -176,6 +176,11 @@ export const cacheDir = (): Promise<string> => native().cacheDir();
 /** Base64-Bytes als Datei in den Cache schreiben (sicherer Name) und den Pfad zurückgeben. */
 export const writeCacheFile = (name: string, base64: string): Promise<string> =>
   native().writeCacheFile(name, base64);
+/** Datei (z. B. gescanntes JPEG) als Base64 lesen – für die PDF-Erzeugung. */
+export const readBase64 = (path: string, maxBytes = 40 * 1024 * 1024): Promise<string> =>
+  native().readBase64(path, maxBytes);
+/** Eine Seite mit der System-Kamera aufnehmen; Pfad zum JPEG im Cache oder null (abgebrochen). */
+export const scanCapture = (): Promise<string | null> => native().scanCapture();
 /** Text der Zwischenablage (Android erlaubt das nur, solange die App im Vordergrund ist). */
 export const readClipboard = (): Promise<string | null> => native().readClipboard?.() ?? Promise.resolve(null);
 /** Geöffnete Dateien anderer Geräte aus dem Cache löschen (nach dem Entkoppeln). */
